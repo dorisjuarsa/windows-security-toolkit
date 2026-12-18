@@ -1,0 +1,10 @@
+# Abaikan file log dan backup registry sensitif agar tidak ikut ter-push ke Git
+win-client-hardening/logs/*.log
+win-client-hardening/logs/backup_*/
+logs/*.log
+logs/backup_*/
+
+# File sistem OS
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,959 @@
+<#
+.SYNOPSIS
+    Engine Utama Security Hardening Client Windows 10/11 (Pro & Home).
+.DESCRIPTION
+    Menerapkan konfigurasi keamanan dasar (baseline security hardening) secara modular
+    berdasarkan file config.json.
+
+    Fitur Utama:
+      - Edition-aware: Otomatis mendeteksi Windows 10/11 Pro vs Home dan menolak Windows Server.
+      - VirtualBox-safe: Tidak memutus Guest Additions, jaringan lokal, akun Admin, atau AnyDesk.
+      - Backup otomatis: Membuat cadangan Registry (logs\backup_*) dan Restore Point (best-effort).
+      - Modular: Akun Operator, UAC, Anti-Ransomware/WSH, Office 2021 Macro, Defender CFA + Whitelist,
+        Windows Firewall, Kontrol USB Storage, dan Kebijakan Google Chrome.
+      - Mendukung mode simulasi (-DryRun) tanpa mengubah sistem.
+.EXAMPLE
+    .\apply_hardening.ps1
+    .\apply_hardening.ps1 -DryRun
+    .\apply_hardening.ps1 -ConfigPath "..\config.json"
+#>
+
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $false)]
+    [string]$ConfigPath = "",
+
+    [Parameter(Mandatory = $false)]
+    [switch]$DryRun,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$ForceServer,
+
+    [Parameter(Mandatory = $false)]
+    [string[]]$SkipModules = @(),
+
+    [Parameter(Mandatory = $false)]
+    [string]$OverrideUsbMode = "",
+
+    [Parameter(Mandatory = $false)]
+    [string]$OverrideChromeMode = "",
+
+    [Parameter(Mandatory = $false)]
+    [scriptblock]$LogCallback = $null
+)
+
+# ==============================================================================
+# INISIALISASI PATH & IMPORT MODUL PENDAMPING
+# ==============================================================================
+$script:ToolkitRoot   = Split-Path -Parent $PSScriptRoot
+$script:LogsDir       = Join-Path $script:ToolkitRoot "logs"
+$script:FirewallGroup = "WinClientHardening"
+$script:CurrentLogFile = ""
+
+if (-not (Test-Path $script:LogsDir)) {
+    New-Item -Path $script:LogsDir -ItemType Directory -Force | Out-Null
+}
+
+# Muat modul USB & Chrome (dot-source agar fungsi bisa dipanggil langsung)
+$usbScriptPath    = Join-Path $PSScriptRoot "usb_control.ps1"
+$chromeScriptPath = Join-Path $PSScriptRoot "chrome_policy.ps1"
+
+if (Test-Path $usbScriptPath)    { . $usbScriptPath }
+if (Test-Path $chromeScriptPath) { . $chromeScriptPath }
+
+# ==============================================================================
+# FUNGSI LOGGING AUDIT TRAIL (KONSOL / GUI + FILE LOG)
+# ==============================================================================
+function Initialize-HardeningLogFile {
+    param([string]$Prefix = "hardening")
+    $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+    $script:CurrentLogFile = Join-Path $script:LogsDir ("{0}_{1}.log" -f $Prefix, $stamp)
+    $header = "=== Windows Client Security Hardening Log ($stamp) ==="
+    [System.IO.File]::WriteAllText($script:CurrentLogFile, $header + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    return $script:CurrentLogFile
+}
+
+function Write-HardeningLog {
+    param(
+        [string]$Message,
+        [ValidateSet("INFO", "OK", "WARN", "ERROR", "SIMULASI", "SECTION")]
+        [string]$Level = "INFO",
+        [scriptblock]$Callback = $null
+    )
+
+    $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    if ($Level -eq "SECTION") {
+        $line = "[$timestamp] =================================================="
+        $line2 = "[$timestamp] >>> $Message"
+        if ($script:CurrentLogFile -ne "") {
+            [System.IO.File]::AppendAllText($script:CurrentLogFile, $line + "`r`n" + $line2 + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        }
+        if ($null -ne $Callback) {
+            & $Callback $line "INFO"
+            & $Callback $line2 "SECTION"
+        } else {
+            Write-Host $line -ForegroundColor DarkCyan
+            Write-Host $line2 -ForegroundColor Cyan
+        }
+        return
+    }
+
+    $formatted = "[$timestamp] [$Level] $Message"
+    if ($script:CurrentLogFile -ne "") {
+        [System.IO.File]::AppendAllText($script:CurrentLogFile, $formatted + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+
+    if ($null -ne $Callback) {
+        & $Callback $formatted $Level
+    } else {
+        $color = "White"
+        switch ($Level) {
+            "OK"       { $color = "Green" }
+            "WARN"     { $color = "Yellow" }
+            "ERROR"    { $color = "Red" }
+            "SIMULASI" { $color = "Cyan" }
+            default    { $color = "Gray" }
+        }
+        Write-Host $formatted -ForegroundColor $color
+    }
+}
+
+# ==============================================================================
+# FUNGSI DETEKSI LINGKUNGAN SISTEM (EDITION-AWARE & VIRTUALBOX-AWARE)
+# ==============================================================================
+function Get-SystemEnvironmentInfo {
+    <#
+    .SYNOPSIS
+        Mendeteksi versi Windows (10/11), edisi (Pro vs Home), Server vs Client,
+        hak Administrator, serta apakah berjalan di dalam VirtualBox.
+    #>
+    $isAdmin = $false
+    try {
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $pr = New-Object Security.Principal.WindowsPrincipal($id)
+        $isAdmin = $pr.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch {
+        $isAdmin = $false
+    }
+
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction SilentlyContinue
+    $cs = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue
+    $bios = Get-CimInstance -ClassName Win32_BIOS -ErrorAction SilentlyContinue
+
+    $cvKey = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue
+    $editionId = "Unknown"
+    $productName = "Windows"
+    $buildNumber = 0
+
+    if ($null -ne $cvKey) {
+        if ($null -ne $cvKey.EditionID)      { $editionId = $cvKey.EditionID }
+        if ($null -ne $cvKey.ProductName)    { $productName = $cvKey.ProductName }
+        if ($null -ne $cvKey.CurrentBuild)   { $buildNumber = [int]$cvKey.CurrentBuild }
+    }
+
+    if ($buildNumber -eq 0 -and $null -ne $os) {
+        $buildNumber = [int]$os.BuildNumber
+    }
+
+    # Windows 11 memiliki build >= 22000 meskipun ProductName di registry kadang masih tertulis Windows 10
+    $osFamily = "Windows 10"
+    if ($buildNumber -ge 22000) {
+        $osFamily = "Windows 11"
+    } elseif ($buildNumber -lt 10240 -and $buildNumber -gt 0) {
+        $osFamily = "Windows Lama (Tidak Didukung)"
+    }
+
+    # ProductType: 1 = Workstation (Client), 2 = Domain Controller, 3 = Server
+    $productType = 1
+    if ($null -ne $os) {
+        $productType = [int]$os.ProductType
+    }
+    $isServer = ($productType -ne 1)
+
+    # Deteksi Windows Home (EditionID diawali 'Core', misal Core, CoreSingleLanguage, CoreCountrySpecific, CoreN)
+    $isHome = ($editionId -match "^Core")
+    $editionCategory = "Pro/Enterprise/Education"
+    if ($isHome) {
+        $editionCategory = "Home"
+    }
+
+    # Deteksi VirtualBox (untuk informasi teknis di log & GUI)
+    $isVirtualBox = $false
+    $mfgModel = ""
+    if ($null -ne $cs)   { $mfgModel += " " + $cs.Manufacturer + " " + $cs.Model }
+    if ($null -ne $bios) { $mfgModel += " " + $bios.Manufacturer + " " + $bios.SerialNumber + " " + $bios.SMBIOSBIOSVersion }
+    if ($mfgModel -match "VirtualBox|VBOX|innotek") {
+        $isVirtualBox = $true
+    }
+
+    return New-Object PSObject -Property @{
+        ComputerName    = $env:COMPUTERNAME
+        CurrentUser     = $env:USERNAME
+        OsFamily        = $osFamily
+        ProductName     = $productName
+        BuildNumber     = $buildNumber
+        EditionID       = $editionId
+        EditionCategory = $editionCategory
+        IsHomeEdition   = $isHome
+        IsServer        = $isServer
+        ProductType     = $productType
+        IsVirtualBox    = $isVirtualBox
+        IsAdmin         = $isAdmin
+    }
+}
+
+# ==============================================================================
+# FUNGSI BANTU BACA CONFIG.JSON
+# ==============================================================================
+function Get-HardeningConfig {
+    param([string]$Path)
+    if (-not (Test-Path $Path)) {
+        throw "File konfigurasi tidak ditemukan: $Path"
+    }
+    $raw = Get-Content -Path $Path -Raw -Encoding UTF8
+    return ($raw | ConvertFrom-Json)
+}
+
+# ==============================================================================
+# FUNGSI BACKUP REGISTRY & RESTORE POINT SEBELUM PERUBAHAN
+# ==============================================================================
+function Invoke-PreHardeningBackup {
+    param(
+        [PSObject]$Config,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Tahap 1: Backup Registry & System Restore Point" "SECTION" $Callback
+
+    if ($Config.general.backup_registry_before_apply -eq $true) {
+        $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+        $backupDir = Join-Path $script:LogsDir ("backup_" + $stamp)
+
+        $keysToBackup = @(
+            @{ Name = "uac_system.reg";        PsPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";   RegPath = "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" },
+            @{ Name = "wsh_settings.reg";      PsPath = "HKLM:\SOFTWARE\Microsoft\Windows Script Host\Settings";             RegPath = "HKLM\SOFTWARE\Microsoft\Windows Script Host\Settings" },
+            @{ Name = "usbstor.reg";           PsPath = "HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR";                   RegPath = "HKLM\SYSTEM\CurrentControlSet\Services\USBSTOR" },
+            @{ Name = "chrome_policy.reg";     PsPath = "HKLM:\SOFTWARE\Policies\Google\Chrome";                             RegPath = "HKLM\SOFTWARE\Policies\Google\Chrome" },
+            @{ Name = "explorer_policy.reg";   PsPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"; RegPath = "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer" },
+            @{ Name = "installer_policy.reg";  PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer";               RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\Installer" }
+        )
+
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Akan membuat folder backup Registry di $backupDir" "SIMULASI" $Callback
+        } else {
+            New-Item -Path $backupDir -ItemType Directory -Force | Out-Null
+            $exportedCount = 0
+            foreach ($k in $keysToBackup) {
+                if (Test-Path $k.PsPath) {
+                    $outFile = Join-Path $backupDir $k.Name
+                    $proc = Start-Process -FilePath "reg.exe" -ArgumentList @("export", $k.RegPath, $outFile, "/y") -Wait -PassThru -WindowStyle Hidden
+                    if ($proc.ExitCode -eq 0) {
+                        $exportedCount++
+                    }
+                }
+            }
+            Write-HardeningLog "Backup Registry selesai ($exportedCount file .reg tersimpan di $backupDir)." "OK" $Callback
+        }
+    }
+
+    if ($Config.general.create_restore_point -eq $true) {
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Akan mencoba membuat System Restore Point (Pre-WinClientHardening)." "SIMULASI" $Callback
+        } else {
+            try {
+                Write-HardeningLog "Mencoba membuat Windows System Restore Point (best-effort)..." "INFO" $Callback
+                Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+                Checkpoint-Computer -Description "Pre-WinClientHardening" -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
+                Write-HardeningLog "System Restore Point berhasil dibuat." "OK" $Callback
+            } catch {
+                Write-HardeningLog "Restore Point dilewati (wajar di VirtualBox atau batas frekuensi 24 jam Windows): $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+}
+
+# ==============================================================================
+# FUNGSI BANTU TERJEMAHKAN SID GRUP LOKAL (AMAN UNTUK WINDOWS EN & ID)
+# ==============================================================================
+function Get-LocalGroupNameBySid {
+    param([string]$SidString)
+    try {
+        $sid = New-Object System.Security.Principal.SecurityIdentifier($SidString)
+        $ntAccount = $sid.Translate([System.Security.Principal.NTAccount]).Value
+        # Format biasanya BUILTIN\Administrators -> ambil bagian setelah '\'
+        if ($ntAccount -match "\\") {
+            return ($ntAccount.Split("\")[1])
+        }
+        return $ntAccount
+    } catch {
+        if ($SidString -eq "S-1-5-32-544") { return "Administrators" }
+        if ($SidString -eq "S-1-5-32-545") { return "Users" }
+        return ""
+    }
+}
+
+# ==============================================================================
+# MODUL 1: HARDENING AKUN OPERATOR (STANDARD USER & BLOKIR INSTALASI)
+# ==============================================================================
+function Invoke-OperatorAccountHardening {
+    param(
+        [PSObject]$Config,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Modul: Pembatasan Akun Operator & Instalasi Aplikasi" "SECTION" $Callback
+    $opCfg = $Config.operator_account
+    if ($null -eq $opCfg) {
+        Write-HardeningLog "Konfigurasi operator_account tidak ditemukan, dilewati." "WARN" $Callback
+        return
+    }
+
+    $targetUser  = $opCfg.username
+    $adminGroup  = Get-LocalGroupNameBySid -SidString "S-1-5-32-544"
+    $usersGroup  = Get-LocalGroupNameBySid -SidString "S-1-5-32-545"
+
+    # 1. Pastikan akun Operator ada (jika diaktifkan di config)
+    if ($opCfg.ensure_operator_user_exists -eq $true -and $targetUser -ne "") {
+        $existingUser = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue
+        if ($null -eq $existingUser) {
+            if ($DryRun) {
+                Write-HardeningLog "[SIMULASI] Akan membuat akun lokal standar '$targetUser' di grup '$usersGroup'." "SIMULASI" $Callback
+            } else {
+                try {
+                    $secPass = ConvertTo-SecureString -String $opCfg.initial_password_if_created -AsPlainText -Force
+                    $params = @{
+                        Name                   = $targetUser
+                        Password               = $secPass
+                        FullName               = $opCfg.full_name
+                        Description            = $opCfg.description
+                        PasswordNeverExpires   = [bool]$opCfg.password_never_expires
+                        UserMayNotChangePassword = [bool]$opCfg.user_cannot_change_password
+                    }
+                    New-LocalUser @params | Out-Null
+                    Add-LocalGroupMember -Group $usersGroup -Member $targetUser -ErrorAction SilentlyContinue
+                    Write-HardeningLog "Akun Operator '$targetUser' berhasil dibuat sebagai Standard User." "OK" $Callback
+                    Write-HardeningLog "PENTING: Segera ganti password default akun '$targetUser' setelah selesai pengujian!" "WARN" $Callback
+                } catch {
+                    Write-HardeningLog "Gagal membuat akun '$targetUser': $($_.Exception.Message)" "ERROR" $Callback
+                }
+            }
+        } else {
+            Write-HardeningLog "Akun '$targetUser' sudah ada di sistem." "INFO" $Callback
+        }
+    }
+
+    # 2. Pastikan akun Operator BUKAN anggota Administrators (tidak boleh menurunkan akun Admin yang sedang dipakai!)
+    if ($opCfg.enforce_standard_user_only -eq $true -and $targetUser -ne "") {
+        if ($env:USERNAME -ieq $targetUser) {
+            Write-HardeningLog "Keamanan: Anda sedang login sebagai '$targetUser'. Penghapusan dari grup $adminGroup dilewati agar tidak mengunci diri sendiri." "WARN" $Callback
+        } else {
+            $existingUser = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue
+            if ($null -ne $existingUser) {
+                $adminMembers = Get-LocalGroupMember -Group $adminGroup -ErrorAction SilentlyContinue
+                $isInAdmin = $false
+                foreach ($m in $adminMembers) {
+                    if ($m.Name -match "(^|\\)$([regex]::Escape($targetUser))$") {
+                        $isInAdmin = $true
+                    }
+                }
+
+                if ($isInAdmin) {
+                    if ($DryRun) {
+                        Write-HardeningLog "[SIMULASI] Akan menghapus '$targetUser' dari grup '$adminGroup'." "SIMULASI" $Callback
+                    } else {
+                        try {
+                            Remove-LocalGroupMember -Group $adminGroup -Member $targetUser -ErrorAction Stop
+                            Write-HardeningLog "Akun '$targetUser' dihapus dari grup '$adminGroup' (sekarang Standard User)." "OK" $Callback
+                        } catch {
+                            Write-HardeningLog "Gagal menghapus '$targetUser' dari grup '$adminGroup': $($_.Exception.Message)" "ERROR" $Callback
+                        }
+                    }
+                } else {
+                    Write-HardeningLog "Terverifikasi: Akun '$targetUser' sudah berstatus Standard User (bukan $adminGroup)." "OK" $Callback
+                }
+
+                # Pastikan masuk grup Users
+                if (-not $DryRun) {
+                    Add-LocalGroupMember -Group $usersGroup -Member $targetUser -ErrorAction SilentlyContinue
+                }
+            }
+        }
+    }
+
+    # 3. Cegah privilege escalation via Windows Installer (AlwaysInstallElevated = 0 & DisableMSI = 1)
+    if ($opCfg.disable_msi_for_non_admins -eq $true) {
+        $msiHklm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer"
+        $msiHkcu = "HKCU:\SOFTWARE\Policies\Microsoft\Windows\Installer"
+
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set $msiHklm\AlwaysInstallElevated = 0 dan DisableMSI = 1 (blokir MSI non-admin)" "SIMULASI" $Callback
+        } else {
+            if (-not (Test-Path $msiHklm)) { New-Item -Path $msiHklm -Force | Out-Null }
+            if (-not (Test-Path $msiHkcu)) { New-Item -Path $msiHkcu -Force | Out-Null }
+
+            Set-ItemProperty -Path $msiHklm -Name "AlwaysInstallElevated" -Value 0 -Type DWord -Force
+            Set-ItemProperty -Path $msiHkcu -Name "AlwaysInstallElevated" -Value 0 -Type DWord -Force
+            # DisableMSI = 1 -> Blokir instalasi MSI yang tidak dikelola untuk user non-admin (Admin tetap bisa install)
+            Set-ItemProperty -Path $msiHklm -Name "DisableMSI" -Value 1 -Type DWord -Force
+            Write-HardeningLog "Kebijakan Windows Installer diterapkan (AlwaysInstallElevated=0, DisableMSI=1 untuk non-admin)." "OK" $Callback
+        }
+    }
+}
+
+# ==============================================================================
+# MODUL 2: HARDENING UAC (USER ACCOUNT CONTROL)
+# ==============================================================================
+function Invoke-UacHardening {
+    param(
+        [PSObject]$Config,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Modul: Hardening UAC (User Account Control)" "SECTION" $Callback
+    $uac = $Config.uac_settings
+    $uacPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
+
+    if ($DryRun) {
+        Write-HardeningLog "[SIMULASI] Set UAC: EnableLUA=$($uac.enable_lua), AdminPrompt=$($uac.consent_prompt_behavior_admin), UserPrompt=$($uac.consent_prompt_behavior_user), SecureDesktop=$($uac.prompt_on_secure_desktop)" "SIMULASI" $Callback
+        return
+    }
+
+    try {
+        Set-ItemProperty -Path $uacPath -Name "EnableLUA"                  -Value ([int]$uac.enable_lua) -Type DWord -Force
+        Set-ItemProperty -Path $uacPath -Name "ConsentPromptBehaviorAdmin" -Value ([int]$uac.consent_prompt_behavior_admin) -Type DWord -Force
+        Set-ItemProperty -Path $uacPath -Name "ConsentPromptBehaviorUser"  -Value ([int]$uac.consent_prompt_behavior_user) -Type DWord -Force
+        Set-ItemProperty -Path $uacPath -Name "PromptOnSecureDesktop"      -Value ([int]$uac.prompt_on_secure_desktop) -Type DWord -Force
+        Write-HardeningLog "UAC berhasil diperketat (Standard User wajib password Admin di Secure Desktop)." "OK" $Callback
+    } catch {
+        Write-HardeningLog "Gagal mengatur UAC: $($_.Exception.Message)" "ERROR" $Callback
+    }
+}
+
+# ==============================================================================
+# MODUL 3: ANTI-RANSOMWARE & PROTEKSI EKSEKUSI SKRIP (WSH, SMBv1, AUTORUN, LLMNR)
+# ==============================================================================
+function Invoke-RansomwareAndScriptHardening {
+    param(
+        [PSObject]$Config,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Modul: Anti-Ransomware & Proteksi Skrip (WSH, SMBv1, AutoRun, LLMNR)" "SECTION" $Callback
+    $rs = $Config.ransomware_and_scripts
+
+    # 1. Nonaktifkan Windows Script Host (blokir .vbs, .vbe, .js, .jse, .wsf, .wsh)
+    if ($rs.disable_wsh -eq $true) {
+        $wshPath = "HKLM:\SOFTWARE\Microsoft\Windows Script Host\Settings"
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set $wshPath\Enabled = 0 (Blokir WSH / VBS / JS)" "SIMULASI" $Callback
+        } else {
+            if (-not (Test-Path $wshPath)) { New-Item -Path $wshPath -Force | Out-Null }
+            Set-ItemProperty -Path $wshPath -Name "Enabled" -Value 0 -Type DWord -Force
+            Write-HardeningLog "Windows Script Host (WSH) DINONAKTIFKAN (skrip .vbs/.js/.wsf diblokir)." "OK" $Callback
+        }
+    }
+
+    # 2. Nonaktifkan protokol SMBv1 (vektor utama WannaCry/NotPetya)
+    if ($rs.disable_smbv1 -eq $true) {
+        $smbRegPath = "HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters"
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Nonaktifkan SMBv1 (Registry SMB1=0 & Set-SmbServerConfiguration)" "SIMULASI" $Callback
+        } else {
+            try {
+                if (Get-Command Set-SmbServerConfiguration -ErrorAction SilentlyContinue) {
+                    Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -ErrorAction SilentlyContinue
+                }
+                if (Test-Path $smbRegPath) {
+                    Set-ItemProperty -Path $smbRegPath -Name "SMB1" -Value 0 -Type DWord -Force
+                }
+                Write-HardeningLog "Protokol SMBv1 berhasil dinonaktifkan (SMB2/SMB3 tetap aktif untuk sharing kantor)." "OK" $Callback
+            } catch {
+                Write-HardeningLog "Peringatan saat menonaktifkan SMBv1: $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+
+    # 3. Nonaktifkan AutoRun & AutoPlay di semua drive
+    if ($rs.disable_autorun -eq $true) {
+        $expPol = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set $expPol NoDriveTypeAutoRun = 255, NoAutorun = 1" "SIMULASI" $Callback
+        } else {
+            if (-not (Test-Path $expPol)) { New-Item -Path $expPol -Force | Out-Null }
+            Set-ItemProperty -Path $expPol -Name "NoDriveTypeAutoRun" -Value 255 -Type DWord -Force
+            Set-ItemProperty -Path $expPol -Name "NoAutorun"          -Value 1   -Type DWord -Force
+            Write-HardeningLog "AutoRun & AutoPlay dinonaktifkan di seluruh media." "OK" $Callback
+        }
+    }
+
+    # 4. Nonaktifkan LLMNR (mencegah spoofing kredensial jaringan LAN)
+    if ($rs.disable_llmnr -eq $true) {
+        $dnsPol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient"
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set $dnsPol\EnableMulticast = 0 (Nonaktifkan LLMNR)" "SIMULASI" $Callback
+        } else {
+            if (-not (Test-Path $dnsPol)) { New-Item -Path $dnsPol -Force | Out-Null }
+            Set-ItemProperty -Path $dnsPol -Name "EnableMulticast" -Value 0 -Type DWord -Force
+            Write-HardeningLog "LLMNR berhasil dinonaktifkan." "OK" $Callback
+        }
+    }
+
+    # 5. Tampilkan ekstensi file agar operator bisa mendeteksi ekstensi ganda (.pdf.exe)
+    if ($rs.show_file_extensions -eq $true) {
+        $advPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set HideFileExt = 0 (Tampilkan ekstensi file di Explorer)" "SIMULASI" $Callback
+        } else {
+            if (Test-Path $advPath) {
+                Set-ItemProperty -Path $advPath -Name "HideFileExt" -Value 0 -Type DWord -Force
+                Write-HardeningLog "Ekstensi file ditampilkan di File Explorer (mencegah jebakan file .pdf.exe)." "OK" $Callback
+            }
+        }
+    }
+
+    # 6. PowerShell ExecutionPolicy (RemoteSigned = blokir skrip unduhan internet tanpa tanda tangan digital)
+    if ($null -ne $rs.powershell_execution_policy -and $rs.powershell_execution_policy -ne "") {
+        $pol = $rs.powershell_execution_policy
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set-ExecutionPolicy -ExecutionPolicy $pol -Scope LocalMachine" "SIMULASI" $Callback
+        } else {
+            try {
+                Set-ExecutionPolicy -ExecutionPolicy $pol -Scope LocalMachine -Force -ErrorAction Stop
+                Write-HardeningLog "PowerShell ExecutionPolicy LocalMachine diatur ke '$pol'." "OK" $Callback
+            } catch {
+                Write-HardeningLog "ExecutionPolicy tidak diubah (mungkin dikelola GPO domain/lebih tinggi): $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+}
+
+# ==============================================================================
+# MODUL 4: HARDENING MACRO & PROTECTED VIEW MICROSOFT OFFICE 2021
+# ==============================================================================
+function Invoke-Office2021Hardening {
+    param(
+        [PSObject]$Config,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Modul: Keamanan Macro & Protected View Microsoft Office 2021" "SECTION" $Callback
+    $off = $Config.office_2021_security
+    if ($null -eq $off) { return }
+
+    $ver  = $off.office_version
+    $apps = @($off.apps)
+
+    foreach ($app in $apps) {
+        $roots = @(
+            "HKLM:\SOFTWARE\Policies\Microsoft\Office\$ver\$app\Security",
+            "HKCU:\Software\Policies\Microsoft\Office\$ver\$app\Security"
+        )
+
+        foreach ($secPath in $roots) {
+            $pvPath = Join-Path $secPath "ProtectedView"
+            if ($DryRun) {
+                Write-HardeningLog "[SIMULASI] Terapkan kebijakan Macro & ProtectedView pada $secPath" "SIMULASI" $Callback
+                continue
+            }
+
+            try {
+                if (-not (Test-Path $secPath)) { New-Item -Path $secPath -Force | Out-Null }
+                if (-not (Test-Path $pvPath))  { New-Item -Path $pvPath  -Force | Out-Null }
+
+                if ($off.block_macros_from_internet -eq $true) {
+                    Set-ItemProperty -Path $secPath -Name "blockcontentexecutionfrominternet" -Value 1 -Type DWord -Force
+                }
+                if ($null -ne $off.vba_warnings_level) {
+                    # 2 = Nonaktifkan semua macro dengan notifikasi (aman untuk template Excel/Accurate lokal)
+                    Set-ItemProperty -Path $secPath -Name "vbawarnings" -Value ([int]$off.vba_warnings_level) -Type DWord -Force
+                }
+                if ($off.protected_view_internet -eq $true) {
+                    Set-ItemProperty -Path $pvPath -Name "DisableInternetFilesInPV" -Value 0 -Type DWord -Force
+                }
+                if ($off.protected_view_attachments -eq $true) {
+                    Set-ItemProperty -Path $pvPath -Name "DisableAttachmentsInPV" -Value 0 -Type DWord -Force
+                }
+                if ($off.protected_view_unsafe_locations -eq $true) {
+                    Set-ItemProperty -Path $pvPath -Name "DisableUnsafeLocationsInPV" -Value 0 -Type DWord -Force
+                }
+            } catch {
+                Write-HardeningLog "Peringatan saat mengatur kebijakan Office ($secPath): $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+
+    if (-not $DryRun) {
+        Write-HardeningLog "Kebijakan Macro & Protected View Office 2021 ($($apps -join ', ')) berhasil diterapkan." "OK" $Callback
+    }
+}
+
+# ==============================================================================
+# MODUL 5: WINDOWS DEFENDER CFA, PUA, WHITELIST APLIKASI & EDITION-AWARE ASR
+# ==============================================================================
+function Invoke-DefenderAndWhitelistHardening {
+    param(
+        [PSObject]$Config,
+        [PSObject]$SysInfo,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Modul: Windows Defender Ransomware Protection & Whitelist Aplikasi" "SECTION" $Callback
+
+    if (-not (Get-Command Set-MpPreference -ErrorAction SilentlyContinue)) {
+        Write-HardeningLog "Cmdlet Windows Defender (Set-MpPreference) tidak tersedia. Dilewati dengan aman." "WARN" $Callback
+        return
+    }
+
+    $winDefend = Get-Service -Name "WinDefend" -ErrorAction SilentlyContinue
+    if ($null -eq $winDefend -or $winDefend.Status -ne "Running") {
+        Write-HardeningLog "Layanan Windows Defender tidak aktif (kemungkinan memakai antivirus pihak ketiga). Modul Defender dilewati." "WARN" $Callback
+        return
+    }
+
+    $rs = $Config.ransomware_and_scripts
+
+    # 1. Aktifkan PUA Protection (blokir adware/bundler installer)
+    if ($rs.defender_pua_protection -eq $true) {
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set-MpPreference -PUAProtection Enabled" "SIMULASI" $Callback
+        } else {
+            try {
+                Set-MpPreference -PUAProtection Enabled -ErrorAction Stop
+                Write-HardeningLog "Windows Defender PUA Protection (Anti-Adware) diaktifkan." "OK" $Callback
+            } catch {
+                Write-HardeningLog "Tidak dapat mengubah PUAProtection (cek Tamper Protection): $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+
+    # 2. Controlled Folder Access (Ransomware Protection) + Whitelist Accurate, Office 2021, AnyDesk
+    $cfaMode = $rs.defender_controlled_folder_access_mode
+    if ($null -ne $cfaMode -and $cfaMode -ne "" -and $cfaMode -ne "Disabled") {
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set-MpPreference -EnableControlledFolderAccess $cfaMode" "SIMULASI" $Callback
+        } else {
+            try {
+                Set-MpPreference -EnableControlledFolderAccess $cfaMode -ErrorAction Stop
+                Write-HardeningLog "Controlled Folder Access (Proteksi Folder Anti-Ransomware) diatur ke: $cfaMode." "OK" $Callback
+            } catch {
+                Write-HardeningLog "Gagal mengaktifkan Controlled Folder Access (cek Tamper Protection/izin Defender): $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+
+        # Daftarkan whitelist aplikasi dari config.json agar Accurate, Office 2021, dan AnyDesk tidak diblokir CFA
+        $addedCount = 0
+        foreach ($app in $Config.whitelisted_apps) {
+            if ($app.allow_defender_cfa -ne $true) { continue }
+            foreach ($exePath in $app.paths) {
+                $existsLabel = "Belum terinstal - tetap didaftarkan"
+                if (Test-Path $exePath) { $existsLabel = "Ditemukan" }
+
+                if ($DryRun) {
+                    Write-HardeningLog "[SIMULASI] Whitelist CFA: $($app.name) -> $exePath ($existsLabel)" "SIMULASI" $Callback
+                } else {
+                    try {
+                        Add-MpPreference -ControlledFolderAccessAllowedApplications $exePath -ErrorAction Stop
+                        $addedCount++
+                        Write-HardeningLog "Whitelist CFA ditambahkan: $exePath ($existsLabel)" "INFO" $Callback
+                    } catch {
+                        Write-HardeningLog "Gagal menambah whitelist CFA untuk ${exePath}: $($_.Exception.Message)" "WARN" $Callback
+                    }
+                }
+            }
+        }
+        if (-not $DryRun) {
+            Write-HardeningLog "Total $addedCount path aplikasi (Accurate, Office 2021, AnyDesk) didaftarkan ke whitelist CFA." "OK" $Callback
+        }
+    }
+
+    # 3. Edition-Aware Attack Surface Reduction (ASR) Rules
+    $asrMode = $rs.defender_asr_pro_only_mode
+    if ($SysInfo.IsHomeEdition) {
+        Write-HardeningLog "Edition-Aware: Windows Home terdeteksi ($($SysInfo.EditionID)). Aturan Defender ASR khusus Pro/Enterprise dilewati dengan aman." "INFO" $Callback
+    } elseif ($null -ne $asrMode -and $asrMode -ne "" -and $asrMode -ne "Disabled") {
+        # 4 aturan ASR yang aman untuk PC client kantor (Office & LSASS)
+        $asrGuids = @(
+            "D4F940AB-401B-4EFC-AADC-AD5F3C50688A", # Blokir aplikasi Office membuat child process
+            "3B576869-A4EC-4529-8536-B80A7769E899", # Blokir aplikasi Office membuat file executable
+            "92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B", # Blokir panggilan Win32 API dari macro Office
+            "9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2"  # Blokir pencurian kredensial dari LSASS
+        )
+        $asrActions = @()
+        foreach ($g in $asrGuids) { $asrActions += $asrMode }
+
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Terapkan 4 aturan Defender ASR (Khusus Windows Pro+) dengan mode: $asrMode" "SIMULASI" $Callback
+        } else {
+            try {
+                Add-MpPreference -AttackSurfaceReductionRules_Ids $asrGuids -AttackSurfaceReductionRules_Actions $asrActions -ErrorAction Stop
+                Write-HardeningLog "Edition-Aware (Windows Pro+): 4 aturan Defender ASR diterapkan dalam mode '$asrMode'." "OK" $Callback
+            } catch {
+                Write-HardeningLog "Aturan Defender ASR dilewati (membutuhkan Defender Enterprise/kebijakan lokal): $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+}
+
+# ==============================================================================
+# MODUL 6: HARDENING WINDOWS FIREWALL & WHITELIST PORT/APLIKASI KANTOR
+# ==============================================================================
+function Invoke-FirewallHardening {
+    param(
+        [PSObject]$Config,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Modul: Windows Firewall & Pengecualian Aplikasi (Accurate, Office 2021, AnyDesk)" "SECTION" $Callback
+    $fw = $Config.firewall
+    if ($null -eq $fw) { return }
+
+    if ($DryRun) {
+        Write-HardeningLog "[SIMULASI] Aktifkan Firewall Domain/Private/Public (Inbound=Block, Outbound=Allow)" "SIMULASI" $Callback
+        Write-HardeningLog "[SIMULASI] Terapkan aturan grup '$script:FirewallGroup' untuk SMB 445, Accurate 3050, AnyDesk 7070, dan aplikasi whitelist." "SIMULASI" $Callback
+        return
+    }
+
+    try {
+        # 1. Aktifkan semua profil Firewall
+        if ($fw.enable_all_profiles -eq $true) {
+            Set-NetFirewallProfile -Profile Domain, Private, Public -Enabled True `
+                -DefaultInboundAction $fw.default_inbound_action `
+                -DefaultOutboundAction $fw.default_outbound_action -ErrorAction Stop
+            Write-HardeningLog "Windows Firewall aktif di seluruh profil (Inbound=$($fw.default_inbound_action), Outbound=$($fw.default_outbound_action))." "OK" $Callback
+        }
+
+        # 2. Bersihkan aturan lama buatan toolkit ini agar idempoten (tidak duplikat)
+        Get-NetFirewallRule -Group $script:FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+
+        # 3. Blokir Inbound SMB Port 445 (mencegah penyebaran ransomware lateral antar PC client)
+        if ($fw.block_inbound_smb_445 -eq $true) {
+            New-NetFirewallRule -DisplayName "WCH - Block Inbound SMB 445" `
+                -Group $script:FirewallGroup -Direction Inbound -Protocol TCP -LocalPort 445 `
+                -Action Block -Profile Any -ErrorAction Stop | Out-Null
+            Write-HardeningLog "Aturan Firewall: Blokir Inbound SMB TCP 445 ditambahkan (Outbound akses file server tetap lancar)." "OK" $Callback
+        }
+
+        # 4. Izinkan Port Accurate Firebird (TCP 3050)
+        if ($fw.allow_accurate_firebird_port_3050 -eq $true) {
+            New-NetFirewallRule -DisplayName "WCH - Allow Accurate Firebird 3050 (Outbound)" `
+                -Group $script:FirewallGroup -Direction Outbound -Protocol TCP -RemotePort 3050 `
+                -Action Allow -Profile Domain, Private -ErrorAction Stop | Out-Null
+            New-NetFirewallRule -DisplayName "WCH - Allow Accurate Firebird 3050 (Inbound Lokal)" `
+                -Group $script:FirewallGroup -Direction Inbound -Protocol TCP -LocalPort 3050 `
+                -Action Allow -Profile Domain, Private -ErrorAction Stop | Out-Null
+            Write-HardeningLog "Aturan Firewall: Port Accurate Firebird TCP 3050 diizinkan pada jaringan Domain/Private." "OK" $Callback
+        }
+
+        # 5. Izinkan Port AnyDesk (TCP/UDP 7070) agar remote support teknisi tetap aman
+        if ($fw.allow_anydesk_port_7070 -eq $true) {
+            New-NetFirewallRule -DisplayName "WCH - Allow AnyDesk Direct TCP 7070" `
+                -Group $script:FirewallGroup -Direction Inbound -Protocol TCP -LocalPort 7070 `
+                -Action Allow -Profile Any -ErrorAction Stop | Out-Null
+            New-NetFirewallRule -DisplayName "WCH - Allow AnyDesk Discovery UDP 7070" `
+                -Group $script:FirewallGroup -Direction Inbound -Protocol UDP -LocalPort 7070 `
+                -Action Allow -Profile Any -ErrorAction Stop | Out-Null
+            Write-HardeningLog "Aturan Firewall: Port AnyDesk 7070 (TCP/UDP) diizinkan." "OK" $Callback
+        }
+
+        # 6. Buat aturan pengecualian program untuk aplikasi yang sudah terinstal
+        $appRules = 0
+        foreach ($app in $Config.whitelisted_apps) {
+            if ($app.allow_firewall -ne $true) { continue }
+            foreach ($exePath in $app.paths) {
+                if (Test-Path $exePath) {
+                    $fileName = Split-Path -Leaf $exePath
+                    New-NetFirewallRule -DisplayName ("WCH - Allow App {0} ({1})" -f $app.name, $fileName) `
+                        -Group $script:FirewallGroup -Direction Outbound -Program $exePath `
+                        -Action Allow -Profile Any -ErrorAction SilentlyContinue | Out-Null
+                    $appRules++
+                }
+            }
+        }
+        Write-HardeningLog "Aturan Firewall aplikasi selesai ($appRules program terinstal didaftarkan di grup '$script:FirewallGroup')." "OK" $Callback
+    } catch {
+        Write-HardeningLog "Gagal menerapkan beberapa aturan Windows Firewall: $($_.Exception.Message)" "ERROR" $Callback
+    }
+}
+
+# ==============================================================================
+# FUNGSI ORKESTRATOR UTAMA (DIPANGGIL OLEH CLI MAUPUN GUI)
+# ==============================================================================
+function Invoke-HardeningAll {
+    param(
+        [string]$ConfigFilePath,
+        [switch]$DryRun,
+        [switch]$ForceServer,
+        [string[]]$SkipModules = @(),
+        [string]$OverrideUsbMode = "",
+        [string]$OverrideChromeMode = "",
+        [scriptblock]$Callback = $null
+    )
+
+    $logFile = Initialize-HardeningLogFile -Prefix "hardening"
+    Write-HardeningLog "Memulai Windows 10/11 Client Security Hardening Toolkit" "SECTION" $Callback
+    Write-HardeningLog "File Log Audit : $logFile" "INFO" $Callback
+    Write-HardeningLog "File Konfigurasi: $ConfigFilePath" "INFO" $Callback
+
+    if ($DryRun) {
+        Write-HardeningLog "MODE SIMULASI (DRY-RUN) AKTIF - Tidak ada perubahan permanen yang ditulis ke sistem!" "SIMULASI" $Callback
+    }
+
+    # 1. Validasi sistem & edisi Windows
+    $sysInfo = Get-SystemEnvironmentInfo
+    Write-HardeningLog "Komputer  : $($sysInfo.ComputerName) | User: $($sysInfo.CurrentUser)" "INFO" $Callback
+    Write-HardeningLog "Sistem OS : $($sysInfo.OsFamily) (Build $($sysInfo.BuildNumber)) | Edisi: $($sysInfo.EditionID) [$($sysInfo.EditionCategory)]" "INFO" $Callback
+    if ($sysInfo.IsVirtualBox) {
+        Write-HardeningLog "Lingkungan VirtualBox terdeteksi -> Mode aman VirtualBox aktif (Guest Additions & jaringan tetap terlindungi)." "INFO" $Callback
+    }
+
+    if (-not $DryRun -and -not $sysInfo.IsAdmin) {
+        Write-HardeningLog "DITOLAK: Skrip wajib dijalankan sebagai Administrator (Run as Administrator)." "ERROR" $Callback
+        return $false
+    }
+
+    # Baca config.json
+    try {
+        $config = Get-HardeningConfig -Path $ConfigFilePath
+    } catch {
+        Write-HardeningLog "Gagal membaca config.json: $($_.Exception.Message)" "ERROR" $Callback
+        return $false
+    }
+
+    # Tolak Windows Server sesuai spesifikasi (dikecualikan untuk server)
+    if ($sysInfo.IsServer -and -not $ForceServer -and ($config.general.allow_on_server_os -ne $true)) {
+        Write-HardeningLog "DITOLAK: Terdeteksi Windows Server (ProductType=$($sysInfo.ProductType)). Toolkit ini khusus komputer client kantor, bukan server!" "ERROR" $Callback
+        return $false
+    }
+
+    if ($sysInfo.BuildNumber -lt 10240 -and $sysInfo.BuildNumber -gt 0) {
+        Write-HardeningLog "DITOLAK: Versi Windows di bawah Windows 10 (Build $($sysInfo.BuildNumber)) tidak didukung." "ERROR" $Callback
+        return $false
+    }
+
+    # 2. Backup Registry & Restore Point
+    Invoke-PreHardeningBackup -Config $config -DryRun:$DryRun -Callback $Callback
+
+    # 3. Jalankan modul satu per satu sesuai config & SkipModules
+    $mods = $config.modules
+
+    if ($mods.enable_operator_account_hardening -eq $true -and ($SkipModules -notcontains "operator")) {
+        Invoke-OperatorAccountHardening -Config $config -DryRun:$DryRun -Callback $Callback
+    } else {
+        Write-HardeningLog "Modul Akun Operator dilewati." "INFO" $Callback
+    }
+
+    if ($mods.enable_uac_hardening -eq $true -and ($SkipModules -notcontains "uac")) {
+        Invoke-UacHardening -Config $config -DryRun:$DryRun -Callback $Callback
+    } else {
+        Write-HardeningLog "Modul UAC dilewati." "INFO" $Callback
+    }
+
+    if ($mods.enable_ransomware_script_protection -eq $true -and ($SkipModules -notcontains "ransomware")) {
+        Invoke-RansomwareAndScriptHardening -Config $config -DryRun:$DryRun -Callback $Callback
+    } else {
+        Write-HardeningLog "Modul Anti-Ransomware & Skrip dilewati." "INFO" $Callback
+    }
+
+    if ($mods.enable_office_macro_hardening -eq $true -and ($SkipModules -notcontains "office")) {
+        Invoke-Office2021Hardening -Config $config -DryRun:$DryRun -Callback $Callback
+    } else {
+        Write-HardeningLog "Modul Office 2021 Macro dilewati." "INFO" $Callback
+    }
+
+    if ($mods.enable_defender_cfa -eq $true -and ($SkipModules -notcontains "defender")) {
+        Invoke-DefenderAndWhitelistHardening -Config $config -SysInfo $sysInfo -DryRun:$DryRun -Callback $Callback
+    } else {
+        Write-HardeningLog "Modul Windows Defender CFA dilewati." "INFO" $Callback
+    }
+
+    if ($mods.enable_firewall_hardening -eq $true -and ($SkipModules -notcontains "firewall")) {
+        Invoke-FirewallHardening -Config $config -DryRun:$DryRun -Callback $Callback
+    } else {
+        Write-HardeningLog "Modul Windows Firewall dilewati." "INFO" $Callback
+    }
+
+    # 4. Modul USB Storage (memanggil fungsi dari usb_control.ps1)
+    $script:ActiveHardeningCallback = $Callback
+    if ($mods.enable_usb_control -eq $true -and ($SkipModules -notcontains "usb")) {
+        Write-HardeningLog "Modul: Kontrol USB Storage" "SECTION" $Callback
+        $usbMode = $config.usb_storage.mode
+        if ($OverrideUsbMode -ne "") { $usbMode = $OverrideUsbMode }
+        $usbLogBridge = {
+            param($msg, $lvl)
+            Write-HardeningLog -Message $msg -Level $lvl -Callback $script:ActiveHardeningCallback
+        }
+        Set-UsbStoragePolicy -Mode $usbMode -DryRun:$DryRun -LogCallback $usbLogBridge | Out-Null
+    } else {
+        Write-HardeningLog "Modul Kontrol USB Storage dilewati." "INFO" $Callback
+    }
+
+    # 5. Modul Kebijakan Google Chrome (memanggil fungsi dari chrome_policy.ps1)
+    if ($mods.enable_chrome_policy -eq $true -and ($SkipModules -notcontains "chrome")) {
+        Write-HardeningLog "Modul: Kebijakan Google Chrome" "SECTION" $Callback
+        $chromeCfgCopy = $config.chrome_policy
+        if ($OverrideChromeMode -ne "") {
+            $chromeCfgCopy.mode = $OverrideChromeMode
+        }
+        $chromeLogBridge = {
+            param($msg, $lvl)
+            Write-HardeningLog -Message $msg -Level $lvl -Callback $script:ActiveHardeningCallback
+        }
+        Set-ChromePolicy -ChromeConfig $chromeCfgCopy -DryRun:$DryRun -LogCallback $chromeLogBridge | Out-Null
+    } else {
+        Write-HardeningLog "Modul Kebijakan Google Chrome dilewati." "INFO" $Callback
+    }
+
+    # 6. Edition-Aware Group Policy Refresh (Khusus Windows Pro/Enterprise/Education)
+    Write-HardeningLog "Tahap Akhir: Sinkronisasi Kebijakan Sistem" "SECTION" $Callback
+    if ($sysInfo.IsHomeEdition) {
+        Write-HardeningLog "Edition-Aware: Windows Home terdeteksi -> gpupdate dilewati dengan aman (semua Registry Policy tetap aktif)." "INFO" $Callback
+    } else {
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Jalankan gpupdate /target:computer /force (Khusus Windows Pro+)" "SIMULASI" $Callback
+        } else {
+            try {
+                Write-HardeningLog "Menjalankan gpupdate /target:computer /force (Windows Pro+)..." "INFO" $Callback
+                $gp = Start-Process -FilePath "gpupdate.exe" -ArgumentList "/target:computer /force" -Wait -PassThru -WindowStyle Hidden
+                if ($gp.ExitCode -eq 0) {
+                    Write-HardeningLog "Sinkronisasi Group Policy selesai." "OK" $Callback
+                } else {
+                    Write-HardeningLog "gpupdate selesai dengan kode keluar $($gp.ExitCode) (tidak fatal)." "WARN" $Callback
+                }
+            } catch {
+                Write-HardeningLog "Peringatan gpupdate: $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+
+    Write-HardeningLog "SELESAI! Seluruh proses hardening telah selesai dijalankan. Log tersimpan di: $logFile" "OK" $Callback
+    Write-HardeningLog "Disarankan melakukan Restart/Log-off agar seluruh kebijakan Explorer, USB, dan UAC berlaku optimal." "INFO" $Callback
+    return $true
+}
+
+# ==============================================================================
+# EKSEKUSI LANGSUNG JIKA DIJALANKAN SEBAGAI SKRIP MANDIRI (BUKAN DOT-SOURCED)
+# ==============================================================================
+if ($MyInvocation.InvocationName -ne '.') {
+    if ($ConfigPath -eq "") {
+        $ConfigPath = Join-Path $script:ToolkitRoot "config.json"
+    }
+
+    $result = Invoke-HardeningAll -ConfigFilePath $ConfigPath `
+        -DryRun:$DryRun `
+        -ForceServer:$ForceServer `
+        -SkipModules $SkipModules `
+        -OverrideUsbMode $OverrideUsbMode `
+        -OverrideChromeMode $OverrideChromeMode `
+        -Callback $LogCallback
+
+    if (-not $result) {
+        exit 1
+    }
+}

@@ -1,0 +1,380 @@
+<#
+.SYNOPSIS
+    Engine Pemulihan (Safe Rollback) untuk Windows 10/11 Client Security Hardening Toolkit.
+.DESCRIPTION
+    Mengembalikan seluruh pengaturan keamanan yang diterapkan oleh apply_hardening.ps1
+    ke kondisi default Windows secara aman:
+      - Mengaktifkan kembali Windows Script Host (WSH)
+      - Mengaktifkan kembali USB Storage (USBSTOR = 3, hapus WriteProtect & RemovableStorageDevices)
+      - Menghapus seluruh kebijakan Google Chrome (HKLM:\SOFTWARE\Policies\Google\Chrome)
+      - Mengembalikan UAC ke standar default Windows 10/11
+      - Menghapus kebijakan Windows Installer (DisableMSI / AlwaysInstallElevated)
+      - Menghapus kebijakan AutoRun, LLMNR, dan Office 2021 security policies
+      - Menonaktifkan Defender Controlled Folder Access & menghapus whitelist/ASR buatan toolkit
+      - Menghapus HANYA aturan Firewall di grup 'WinClientHardening' (Firewall bawaan tetap aman)
+      - Mengembalikan PowerShell ExecutionPolicy LocalMachine ke Undefined (default)
+      - TIDAK menghapus akun Operator secara otomatis agar data dokumen user tetap aman
+        (gunakan -RemoveOperatorAccount jika benar-benar ingin menghapus akun Operator).
+.EXAMPLE
+    .\rollback.ps1
+    .\rollback.ps1 -DryRun
+#>
+
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $false)]
+    [string]$ConfigPath = "",
+
+    [Parameter(Mandatory = $false)]
+    [switch]$DryRun,
+
+    [Parameter(Mandatory = $false)]
+    [switch]$RemoveOperatorAccount,
+
+    [Parameter(Mandatory = $false)]
+    [scriptblock]$LogCallback = $null
+)
+
+# ==============================================================================
+# INISIALISASI PATH & MUAT MODUL PENDAMPING
+# ==============================================================================
+$script:ToolkitRoot   = Split-Path -Parent $PSScriptRoot
+$script:LogsDir       = Join-Path $script:ToolkitRoot "logs"
+$script:FirewallGroup = "WinClientHardening"
+$script:RollbackLog   = ""
+
+if (-not (Test-Path $script:LogsDir)) {
+    New-Item -Path $script:LogsDir -ItemType Directory -Force | Out-Null
+}
+
+$usbScriptPath    = Join-Path $PSScriptRoot "usb_control.ps1"
+$chromeScriptPath = Join-Path $PSScriptRoot "chrome_policy.ps1"
+
+if (Test-Path $usbScriptPath)    { . $usbScriptPath }
+if (Test-Path $chromeScriptPath) { . $chromeScriptPath }
+
+# ==============================================================================
+# FUNGSI LOGGING ROLLBACK
+# ==============================================================================
+function Initialize-RollbackLogFile {
+    $stamp = Get-Date -Format "yyyyMMdd_HHmmss"
+    $script:RollbackLog = Join-Path $script:LogsDir ("rollback_{0}.log" -f $stamp)
+    $header = "=== Windows Client Security Hardening ROLLBACK Log ($stamp) ==="
+    [System.IO.File]::WriteAllText($script:RollbackLog, $header + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    return $script:RollbackLog
+}
+
+function Write-RollbackLog {
+    param(
+        [string]$Message,
+        [ValidateSet("INFO", "OK", "WARN", "ERROR", "SIMULASI", "SECTION")]
+        [string]$Level = "INFO",
+        [scriptblock]$Callback = $null
+    )
+
+    $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    if ($Level -eq "SECTION") {
+        $line  = "[$timestamp] =================================================="
+        $line2 = "[$timestamp] >>> $Message"
+        if ($script:RollbackLog -ne "") {
+            [System.IO.File]::AppendAllText($script:RollbackLog, $line + "`r`n" + $line2 + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        }
+        if ($null -ne $Callback) {
+            & $Callback $line "INFO"
+            & $Callback $line2 "SECTION"
+        } else {
+            Write-Host $line -ForegroundColor DarkYellow
+            Write-Host $line2 -ForegroundColor Yellow
+        }
+        return
+    }
+
+    $formatted = "[$timestamp] [$Level] $Message"
+    if ($script:RollbackLog -ne "") {
+        [System.IO.File]::AppendAllText($script:RollbackLog, $formatted + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    }
+
+    if ($null -ne $Callback) {
+        & $Callback $formatted $Level
+    } else {
+        $color = "Gray"
+        switch ($Level) {
+            "OK"       { $color = "Green" }
+            "WARN"     { $color = "Yellow" }
+            "ERROR"    { $color = "Red" }
+            "SIMULASI" { $color = "Cyan" }
+            default    { $color = "White" }
+        }
+        Write-Host $formatted -ForegroundColor $color
+    }
+}
+
+function Test-RollbackIsAdmin {
+    try {
+        $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+        $pr = New-Object Security.Principal.WindowsPrincipal($id)
+        return $pr.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    } catch {
+        return $false
+    }
+}
+
+# ==============================================================================
+# FUNGSI UTAMA ROLLBACK (DAPAT DIPANGGIL DARI CLI MAUPUN GUI)
+# ==============================================================================
+function Invoke-HardeningRollback {
+    param(
+        [string]$ConfigFilePath = "",
+        [switch]$DryRun,
+        [switch]$RemoveOperatorAccount,
+        [scriptblock]$Callback = $null
+    )
+
+    $logFile = Initialize-RollbackLogFile
+    Write-RollbackLog "Memulai Proses Safe Rollback ke Pengaturan Default Windows" "SECTION" $Callback
+    Write-RollbackLog "File Log Rollback: $logFile" "INFO" $Callback
+
+    if ($DryRun) {
+        Write-RollbackLog "MODE SIMULASI (DRY-RUN) AKTIF - Tidak ada perubahan yang ditulis ke sistem!" "SIMULASI" $Callback
+    }
+
+    if (-not $DryRun -and -not (Test-RollbackIsAdmin)) {
+        Write-RollbackLog "DITOLAK: Rollback wajib dijalankan sebagai Administrator." "ERROR" $Callback
+        return $false
+    }
+
+    # Muat config.json bila tersedia (untuk daftar whitelist CFA & nama akun Operator)
+    $config = $null
+    if ($ConfigFilePath -ne "" -and (Test-Path $ConfigFilePath)) {
+        try {
+            $config = (Get-Content -Path $ConfigFilePath -Raw -Encoding UTF8) | ConvertFrom-Json
+        } catch {
+            Write-RollbackLog "Config tidak dapat dibaca, rollback tetap dilanjutkan dengan nilai default." "WARN" $Callback
+        }
+    }
+
+    # 1. Rollback USB Storage -> Enable
+    $script:ActiveRollbackCallback = $Callback
+    Write-RollbackLog "1. Memulihkan Kebijakan USB Storage" "SECTION" $Callback
+    $usbBridge = { param($msg, $lvl) Write-RollbackLog -Message $msg -Level $lvl -Callback $script:ActiveRollbackCallback }
+    Set-UsbStoragePolicy -Mode "Enable" -DryRun:$DryRun -LogCallback $usbBridge | Out-Null
+
+    # 2. Rollback Google Chrome Policy
+    Write-RollbackLog "2. Menghapus Kebijakan Google Chrome" "SECTION" $Callback
+    $chromeBridge = { param($msg, $lvl) Write-RollbackLog -Message $msg -Level $lvl -Callback $script:ActiveRollbackCallback }
+    Reset-ChromePolicy -DryRun:$DryRun -LogCallback $chromeBridge | Out-Null
+
+    # 3. Rollback WSH (Windows Script Host)
+    Write-RollbackLog "3. Memulihkan Windows Script Host (WSH) & Proteksi Registry" "SECTION" $Callback
+    $wshPath = "HKLM:\SOFTWARE\Microsoft\Windows Script Host\Settings"
+    if ($DryRun) {
+        Write-RollbackLog "[SIMULASI] Set $wshPath\Enabled = 1 (Aktifkan kembali WSH)" "SIMULASI" $Callback
+    } else {
+        if (Test-Path $wshPath) {
+            Set-ItemProperty -Path $wshPath -Name "Enabled" -Value 1 -Type DWord -Force
+        }
+        Write-RollbackLog "Windows Script Host (WSH) dikembalikan ke aktif (Enabled=1)." "OK" $Callback
+    }
+
+    # Rollback AutoRun & LLMNR & HideFileExt
+    $expPol = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+    $dnsPol = "HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient"
+    $advPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+
+    if ($DryRun) {
+        Write-RollbackLog "[SIMULASI] Hapus NoDriveTypeAutoRun, NoAutorun, EnableMulticast, dan kembalikan HideFileExt=1" "SIMULASI" $Callback
+    } else {
+        if (Test-Path $expPol) {
+            Remove-ItemProperty -Path $expPol -Name "NoDriveTypeAutoRun" -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path $expPol -Name "NoAutorun"          -ErrorAction SilentlyContinue
+        }
+        if (Test-Path $dnsPol) {
+            Remove-ItemProperty -Path $dnsPol -Name "EnableMulticast" -ErrorAction SilentlyContinue
+        }
+        if (Test-Path $advPath) {
+            Set-ItemProperty -Path $advPath -Name "HideFileExt" -Value 1 -Type DWord -Force
+        }
+        Write-RollbackLog "Kebijakan AutoRun, LLMNR, dan tampilan ekstensi file dikembalikan ke default." "OK" $Callback
+    }
+
+    # 4. Rollback UAC & Windows Installer Policy
+    Write-RollbackLog "4. Memulihkan UAC & Windows Installer ke Default Windows" "SECTION" $Callback
+    $uacPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
+    $msiHklm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer"
+    $msiHkcu = "HKCU:\SOFTWARE\Policies\Microsoft\Windows\Installer"
+
+    if ($DryRun) {
+        Write-RollbackLog "[SIMULASI] Kembalikan UAC default (EnableLUA=1, Admin=5, User=3, SecureDesktop=1)" "SIMULASI" $Callback
+        Write-RollbackLog "[SIMULASI] Hapus DisableMSI & AlwaysInstallElevated dari Policy Installer" "SIMULASI" $Callback
+    } else {
+        if (Test-Path $uacPath) {
+            Set-ItemProperty -Path $uacPath -Name "EnableLUA"                  -Value 1 -Type DWord -Force
+            Set-ItemProperty -Path $uacPath -Name "ConsentPromptBehaviorAdmin" -Value 5 -Type DWord -Force
+            Set-ItemProperty -Path $uacPath -Name "ConsentPromptBehaviorUser"  -Value 3 -Type DWord -Force
+            Set-ItemProperty -Path $uacPath -Name "PromptOnSecureDesktop"      -Value 1 -Type DWord -Force
+        }
+        if (Test-Path $msiHklm) {
+            Remove-ItemProperty -Path $msiHklm -Name "DisableMSI"            -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path $msiHklm -Name "AlwaysInstallElevated" -ErrorAction SilentlyContinue
+        }
+        if (Test-Path $msiHkcu) {
+            Remove-ItemProperty -Path $msiHkcu -Name "AlwaysInstallElevated" -ErrorAction SilentlyContinue
+        }
+        Write-RollbackLog "UAC dan Windows Installer berhasil dikembalikan ke pengaturan default Windows." "OK" $Callback
+    }
+
+    # 5. Rollback Kebijakan Macro Office 2021
+    Write-RollbackLog "5. Menghapus Kebijakan Macro Microsoft Office 2021" "SECTION" $Callback
+    $officeVer = "16.0"
+    $officeApps = @("Word", "Excel", "PowerPoint")
+    if ($null -ne $config -and $null -ne $config.office_2021_security) {
+        if ($null -ne $config.office_2021_security.office_version) { $officeVer = $config.office_2021_security.office_version }
+        if ($null -ne $config.office_2021_security.apps) { $officeApps = @($config.office_2021_security.apps) }
+    }
+
+    foreach ($app in $officeApps) {
+        $paths = @(
+            "HKLM:\SOFTWARE\Policies\Microsoft\Office\$officeVer\$app\Security",
+            "HKCU:\Software\Policies\Microsoft\Office\$officeVer\$app\Security"
+        )
+        foreach ($p in $paths) {
+            if (Test-Path $p) {
+                if ($DryRun) {
+                    Write-RollbackLog "[SIMULASI] Hapus kebijakan Office di $p" "SIMULASI" $Callback
+                } else {
+                    Remove-Item -Path $p -Recurse -Force -ErrorAction SilentlyContinue
+                }
+            }
+        }
+    }
+    if (-not $DryRun) {
+        Write-RollbackLog "Kebijakan Macro Office $officeVer dihapus dari Registry Policy." "OK" $Callback
+    }
+
+    # 6. Rollback Windows Defender Controlled Folder Access & ASR
+    Write-RollbackLog "6. Memulihkan Windows Defender (CFA & ASR)" "SECTION" $Callback
+    if (Get-Command Set-MpPreference -ErrorAction SilentlyContinue) {
+        $winDefend = Get-Service -Name "WinDefend" -ErrorAction SilentlyContinue
+        if ($null -ne $winDefend -and $winDefend.Status -eq "Running") {
+            if ($DryRun) {
+                Write-RollbackLog "[SIMULASI] Nonaktifkan Controlled Folder Access & hapus whitelist aplikasi/ASR buatan toolkit" "SIMULASI" $Callback
+            } else {
+                try {
+                    Set-MpPreference -EnableControlledFolderAccess Disabled -ErrorAction SilentlyContinue
+                    if ($null -ne $config -and $null -ne $config.whitelisted_apps) {
+                        foreach ($app in $config.whitelisted_apps) {
+                            foreach ($exePath in $app.paths) {
+                                Remove-MpPreference -ControlledFolderAccessAllowedApplications $exePath -ErrorAction SilentlyContinue
+                            }
+                        }
+                    }
+
+                    # Hapus 4 aturan ASR yang ditambahkan toolkit (jika ada)
+                    $asrGuids = @(
+                        "D4F940AB-401B-4EFC-AADC-AD5F3C50688A",
+                        "3B576869-A4EC-4529-8536-B80A7769E899",
+                        "92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B",
+                        "9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2"
+                    )
+                    Remove-MpPreference -AttackSurfaceReductionRules_Ids $asrGuids -ErrorAction SilentlyContinue
+                    Write-RollbackLog "Controlled Folder Access dinonaktifkan dan aturan ASR/whitelist toolkit dibersihkan." "OK" $Callback
+                } catch {
+                    Write-RollbackLog "Peringatan saat rollback Defender: $($_.Exception.Message)" "WARN" $Callback
+                }
+            }
+        } else {
+            Write-RollbackLog "Layanan Windows Defender tidak aktif, rollback Defender dilewati." "INFO" $Callback
+        }
+    }
+
+    # 7. Rollback Windows Firewall (HAPUS HANYA aturan buatan toolkit)
+    Write-RollbackLog "7. Menghapus Aturan Firewall Buatan Toolkit ('$script:FirewallGroup')" "SECTION" $Callback
+    if ($DryRun) {
+        Write-RollbackLog "[SIMULASI] Hapus semua Firewall Rule dalam grup '$script:FirewallGroup' (Firewall bawaan tetap aktif)" "SIMULASI" $Callback
+    } else {
+        try {
+            $rules = Get-NetFirewallRule -Group $script:FirewallGroup -ErrorAction SilentlyContinue
+            $count = 0
+            if ($null -ne $rules) {
+                $count = @($rules).Count
+                $rules | Remove-NetFirewallRule -ErrorAction SilentlyContinue
+            }
+            Write-RollbackLog "Berhasil menghapus $count aturan Firewall grup '$script:FirewallGroup'. Firewall bawaan Windows tetap aktif." "OK" $Callback
+        } catch {
+            Write-RollbackLog "Peringatan saat menghapus aturan Firewall: $($_.Exception.Message)" "WARN" $Callback
+        }
+    }
+
+    # 8. Rollback PowerShell ExecutionPolicy
+    Write-RollbackLog "8. Memulihkan PowerShell ExecutionPolicy" "SECTION" $Callback
+    if ($DryRun) {
+        Write-RollbackLog "[SIMULASI] Set-ExecutionPolicy -ExecutionPolicy Undefined -Scope LocalMachine" "SIMULASI" $Callback
+    } else {
+        try {
+            Set-ExecutionPolicy -ExecutionPolicy Undefined -Scope LocalMachine -Force -ErrorAction Stop
+            Write-RollbackLog "PowerShell ExecutionPolicy LocalMachine dikembalikan ke default (Undefined)." "OK" $Callback
+        } catch {
+            Write-RollbackLog "ExecutionPolicy tidak diubah: $($_.Exception.Message)" "WARN" $Callback
+        }
+    }
+
+    # 9. Catatan Akun Operator (aman terhadap data user)
+    Write-RollbackLog "9. Penanganan Akun Operator" "SECTION" $Callback
+    $opName = "Operator"
+    if ($null -ne $config -and $null -ne $config.operator_account -and $null -ne $config.operator_account.username) {
+        $opName = $config.operator_account.username
+    }
+
+    if ($RemoveOperatorAccount) {
+        if ($env:USERNAME -ieq $opName) {
+            Write-RollbackLog "Tidak dapat menghapus akun '$opName' karena sedang digunakan untuk login saat ini." "WARN" $Callback
+        } else {
+            $u = Get-LocalUser -Name $opName -ErrorAction SilentlyContinue
+            if ($null -ne $u) {
+                if ($DryRun) {
+                    Write-RollbackLog "[SIMULASI] Akan menghapus akun lokal '$opName'" "SIMULASI" $Callback
+                } else {
+                    Remove-LocalUser -Name $opName -ErrorAction SilentlyContinue
+                    Write-RollbackLog "Akun lokal '$opName' telah dihapus sesuai permintaan (-RemoveOperatorAccount)." "OK" $Callback
+                }
+            }
+        }
+    } else {
+        Write-RollbackLog "Akun lokal '$opName' TIDAK dihapus otomatis demi keamanan file profil user. Hapus manual jika perlu." "INFO" $Callback
+    }
+
+    # 10. Refresh Group Policy pada Windows Pro+
+    $cvKey = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue
+    $editionId = ""
+    if ($null -ne $cvKey -and $null -ne $cvKey.EditionID) { $editionId = $cvKey.EditionID }
+    if ($editionId -notmatch "^Core" -and -not $DryRun) {
+        try {
+            Start-Process -FilePath "gpupdate.exe" -ArgumentList "/target:computer /force" -Wait -PassThru -WindowStyle Hidden | Out-Null
+            Write-RollbackLog "Sinkronisasi Group Policy (gpupdate) selesai." "OK" $Callback
+        } catch {
+            Write-RollbackLog "Peringatan gpupdate: $($_.Exception.Message)" "WARN" $Callback
+        }
+    }
+
+    Write-RollbackLog "ROLLBACK SELESAI! Seluruh pengaturan telah dikembalikan ke default. Log: $logFile" "OK" $Callback
+    Write-RollbackLog "Disarankan melakukan Restart komputer agar seluruh layanan (seperti USBSTOR dan Explorer) pulih penuh." "INFO" $Callback
+    return $true
+}
+
+# ==============================================================================
+# EKSEKUSI LANGSUNG JIKA DIJALANKAN SEBAGAI SKRIP MANDIRI (BUKAN DOT-SOURCED)
+# ==============================================================================
+if ($MyInvocation.InvocationName -ne '.') {
+    if ($ConfigPath -eq "") {
+        $ConfigPath = Join-Path $script:ToolkitRoot "config.json"
+    }
+
+    $ok = Invoke-HardeningRollback -ConfigFilePath $ConfigPath `
+        -DryRun:$DryRun `
+        -RemoveOperatorAccount:$RemoveOperatorAccount `
+        -Callback $LogCallback
+
+    if (-not $ok) {
+        exit 1
+    }
+}
