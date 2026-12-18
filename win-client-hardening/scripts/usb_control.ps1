@@ -49,10 +49,11 @@ function Write-UsbLog {
     )
 
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    $line = "[$timestamp] [$Level] [USB] $Message"
+    $lvlTag    = $Level.PadRight(8)
+    $line      = "[$timestamp] [$lvlTag] [USB   ] $Message"
 
     if ($null -ne $LogCallback) {
-        & $LogCallback "[USB] $Message" $Level
+        & $LogCallback "[USB   ] $Message" $Level
     } else {
         $color = "Gray"
         switch ($Level) {

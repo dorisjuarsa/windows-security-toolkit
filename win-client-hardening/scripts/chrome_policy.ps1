@@ -48,7 +48,8 @@ function Write-ChromeLog {
     )
 
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    $line = "[$timestamp] [$Level] [CHROME] $Message"
+    $lvlTag    = $Level.PadRight(8)
+    $line      = "[$timestamp] [$lvlTag] [CHROME] $Message"
 
     if ($null -ne $LogCallback) {
         & $LogCallback "[CHROME] $Message" $Level

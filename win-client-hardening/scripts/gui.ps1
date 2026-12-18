@@ -797,15 +797,17 @@ $btnReloadConfig.Size = New-Object System.Drawing.Size(190, 36)
 $tabApps.Controls.Add($btnReloadConfig)
 
 # ==============================================================================
-# TAB 4: LOG EKSEKUSI REAL-TIME
+# TAB 5: LOG EKSEKUSI REAL-TIME (FIXED-WIDTH / MONOSPACE RATA KOLOM)
 # ==============================================================================
 $rtbLog = New-Object System.Windows.Forms.RichTextBox
 $rtbLog.ReadOnly = $true
+$rtbLog.WordWrap = $false
+$rtbLog.ScrollBars = "Both"
 $rtbLog.BackColor = $colorLogBg
 $rtbLog.ForeColor = [System.Drawing.Color]::FromArgb(226, 232, 240)
 $rtbLog.Font = $fontMono
-$rtbLog.Location = New-Object System.Drawing.Point(14, 14)
-$rtbLog.Size = New-Object System.Drawing.Size(856, 360)
+$rtbLog.Location = New-Object System.Drawing.Point(14, 12)
+$rtbLog.Size = New-Object System.Drawing.Size(856, 396)
 $tabLogs.Controls.Add($rtbLog)
 
 $btnClearLog = New-Object System.Windows.Forms.Button
@@ -813,7 +815,7 @@ $btnClearLog.Text = "Bersihkan Tampilan Log"
 $btnClearLog.BackColor = $colorSecondary
 $btnClearLog.ForeColor = [System.Drawing.Color]::White
 $btnClearLog.FlatStyle = "Flat"
-$btnClearLog.Location = New-Object System.Drawing.Point(14, 384)
+$btnClearLog.Location = New-Object System.Drawing.Point(14, 418)
 $btnClearLog.Size = New-Object System.Drawing.Size(200, 36)
 $tabLogs.Controls.Add($btnClearLog)
 
@@ -822,7 +824,7 @@ $btnOpenLogFolder2.Text = "Buka Folder Logs"
 $btnOpenLogFolder2.BackColor = $colorPrimary
 $btnOpenLogFolder2.ForeColor = [System.Drawing.Color]::White
 $btnOpenLogFolder2.FlatStyle = "Flat"
-$btnOpenLogFolder2.Location = New-Object System.Drawing.Point(228, 384)
+$btnOpenLogFolder2.Location = New-Object System.Drawing.Point(228, 418)
 $btnOpenLogFolder2.Size = New-Object System.Drawing.Size(180, 36)
 $tabLogs.Controls.Add($btnOpenLogFolder2)
 
@@ -839,10 +841,16 @@ $script:GuiLogCallback = {
         "SIMULASI" { $color = [System.Drawing.Color]::FromArgb(56, 189, 248) }
         "SECTION"  { $color = [System.Drawing.Color]::FromArgb(103, 232, 249) }
     }
+    $displayLine = [string]$line
+    if ($displayLine -notmatch "^\[\d{4}-\d{2}-\d{2}\s\d{2}:\d{2}:\d{2}\]") {
+        $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+        $lvlPad = ([string]$level).PadRight(8)
+        $displayLine = "[$ts] [$lvlPad] $displayLine"
+    }
     $rtbLog.SelectionStart  = $rtbLog.TextLength
     $rtbLog.SelectionLength = 0
     $rtbLog.SelectionColor  = $color
-    $rtbLog.AppendText($line + "`r`n")
+    $rtbLog.AppendText($displayLine + "`r`n")
     $rtbLog.ScrollToCaret()
     [System.Windows.Forms.Application]::DoEvents()
 }

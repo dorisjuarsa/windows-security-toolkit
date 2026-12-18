@@ -85,8 +85,8 @@ function Write-RollbackLog {
 
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     if ($Level -eq "SECTION") {
-        $line  = "[$timestamp] =================================================="
-        $line2 = "[$timestamp] >>> $Message"
+        $line  = "[$timestamp] ======================================================================"
+        $line2 = "[$timestamp] [SECTION ] >>> $Message"
         if ($script:RollbackLog -ne "") {
             [System.IO.File]::AppendAllText($script:RollbackLog, $line + "`r`n" + $line2 + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
         }
@@ -100,7 +100,8 @@ function Write-RollbackLog {
         return
     }
 
-    $formatted = "[$timestamp] [$Level] $Message"
+    $lvlTag    = $Level.PadRight(8)
+    $formatted = "[$timestamp] [$lvlTag] $Message"
     if ($script:RollbackLog -ne "") {
         [System.IO.File]::AppendAllText($script:RollbackLog, $formatted + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
     }

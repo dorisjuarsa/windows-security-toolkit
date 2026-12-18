@@ -105,8 +105,8 @@ function Write-HardeningLog {
 
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     if ($Level -eq "SECTION") {
-        $line = "[$timestamp] =================================================="
-        $line2 = "[$timestamp] >>> $Message"
+        $line = "[$timestamp] ======================================================================"
+        $line2 = "[$timestamp] [SECTION ] >>> $Message"
         if ($script:CurrentLogFile -ne "") {
             [System.IO.File]::AppendAllText($script:CurrentLogFile, $line + "`r`n" + $line2 + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
         }
@@ -120,7 +120,8 @@ function Write-HardeningLog {
         return
     }
 
-    $formatted = "[$timestamp] [$Level] $Message"
+    $lvlTag    = $Level.PadRight(8)
+    $formatted = "[$timestamp] [$lvlTag] $Message"
     if ($script:CurrentLogFile -ne "") {
         [System.IO.File]::AppendAllText($script:CurrentLogFile, $formatted + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
     }

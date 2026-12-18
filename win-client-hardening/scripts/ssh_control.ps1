@@ -62,10 +62,11 @@ function Write-SshLog {
     )
 
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    $line = "[$timestamp] [$Level] [SSH] $Message"
+    $lvlTag    = $Level.PadRight(8)
+    $line      = "[$timestamp] [$lvlTag] [SSH   ] $Message"
 
     if ($null -ne $LogCallback) {
-        & $LogCallback "[SSH] $Message" $Level
+        & $LogCallback "[SSH   ] $Message" $Level
     } else {
         $color = "Gray"
         switch ($Level) {
