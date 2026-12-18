@@ -19,7 +19,8 @@
     "enable_defender_cfa": true,
     "enable_firewall_hardening": true,
     "enable_usb_control": true,
-    "enable_chrome_policy": true
+    "enable_chrome_policy": true,
+    "enable_openssh_server": true
   },
   "admin_account": {
     "ensure_admin_user_exists": true,
@@ -202,5 +203,18 @@
     "disable_guest_mode": true,
     "disable_developer_tools": true,
     "disable_password_manager": true
+  },
+  "openssh_server": {
+    "port": 22,
+    "default_shell_powershell": true,
+    "allow_password_auth": true,
+    "allowed_users": [
+      "ITAdmin"
+    ],
+    "allowed_sources": [
+      "LocalSubnet"
+    ],
+    "authorized_public_keys": [],
+    "_keterangan": "Default ideal untuk mulai praktik: Password + SSH Key aktif, hanya ITAdmin (Operator otomatis diblokir), Firewall TCP 22 hanya dari LocalSubnet. Untuk produksi paling aman: isi SSH Public Key di authorized_public_keys, ubah allow_password_auth ke false, dan ganti allowed_sources ke IP Server Ubuntu/PC IT (misal [\"192.168.1.10\"])."
   }
 }

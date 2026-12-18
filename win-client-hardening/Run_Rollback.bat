@@ -48,6 +48,7 @@ echo ===========================================================================
 echo Proses ini akan mengembalikan:
 echo   - USB Storage (Aktif kembali / Default Windows)
 echo   - Kebijakan Google Chrome (Dihapus)
+echo   - OpenSSH Server (Blok config dihapus, layanan sshd dihentikan)
 echo   - Windows Script Host / WSH (Aktif kembali)
 echo   - UAC, Office 2021 Macro Policy, AutoRun, LLMNR
 echo   - Defender Controlled Folder Access ^& Aturan Firewall buatan toolkit

@@ -49,9 +49,11 @@ if (-not (Test-Path $script:LogsDir)) {
 
 $usbScriptPath    = Join-Path $PSScriptRoot "usb_control.ps1"
 $chromeScriptPath = Join-Path $PSScriptRoot "chrome_policy.ps1"
+$sshScriptPath    = Join-Path $PSScriptRoot "ssh_control.ps1"
 
 if (Test-Path $usbScriptPath)    { . $usbScriptPath }
 if (Test-Path $chromeScriptPath) { . $chromeScriptPath }
+if (Test-Path $sshScriptPath)    { . $sshScriptPath }
 
 # ==============================================================================
 # FUNGSI LOGGING ROLLBACK
@@ -287,8 +289,13 @@ function Invoke-HardeningRollback {
         }
     }
 
-    # 7. Rollback Windows Firewall (HAPUS HANYA aturan buatan toolkit)
-    Write-RollbackLog "7. Menghapus Aturan Firewall Buatan Toolkit ('$script:FirewallGroup')" "SECTION" $Callback
+    # 7. Rollback OpenSSH Server (bersihkan blok sshd_config, hentikan sshd, hapus rule Firewall SSH)
+    Write-RollbackLog "7. Memulihkan OpenSSH Server" "SECTION" $Callback
+    $sshBridge = { param($msg, $lvl) Write-RollbackLog -Message $msg -Level $lvl -Callback $script:ActiveRollbackCallback }
+    Disable-SshServerPolicy -DryRun:$DryRun -LogCallback $sshBridge | Out-Null
+
+    # 8. Rollback Windows Firewall (HAPUS HANYA aturan buatan toolkit)
+    Write-RollbackLog "8. Menghapus Aturan Firewall Buatan Toolkit ('$script:FirewallGroup')" "SECTION" $Callback
     if ($DryRun) {
         Write-RollbackLog "[SIMULASI] Hapus semua Firewall Rule dalam grup '$script:FirewallGroup' (Firewall bawaan tetap aktif)" "SIMULASI" $Callback
     } else {
@@ -305,8 +312,8 @@ function Invoke-HardeningRollback {
         }
     }
 
-    # 8. Rollback PowerShell ExecutionPolicy
-    Write-RollbackLog "8. Memulihkan PowerShell ExecutionPolicy" "SECTION" $Callback
+    # 9. Rollback PowerShell ExecutionPolicy
+    Write-RollbackLog "9. Memulihkan PowerShell ExecutionPolicy" "SECTION" $Callback
     if ($DryRun) {
         Write-RollbackLog "[SIMULASI] Set-ExecutionPolicy -ExecutionPolicy Undefined -Scope LocalMachine" "SIMULASI" $Callback
     } else {
@@ -318,8 +325,8 @@ function Invoke-HardeningRollback {
         }
     }
 
-    # 9. Catatan Akun Kantor (aman terhadap data user)
-    Write-RollbackLog "9. Penanganan Akun Kantor (ITAdmin & Operator)" "SECTION" $Callback
+    # 10. Catatan Akun Kantor (aman terhadap data user)
+    Write-RollbackLog "10. Penanganan Akun Kantor (ITAdmin & Operator)" "SECTION" $Callback
     $admName = "ITAdmin"
     if ($null -ne $config -and $null -ne $config.admin_account -and $null -ne $config.admin_account.username) {
         $admName = $config.admin_account.username
@@ -349,7 +356,7 @@ function Invoke-HardeningRollback {
         Write-RollbackLog "Akun lokal '$opName' TIDAK dihapus otomatis demi keamanan file profil user. Hapus manual jika perlu." "INFO" $Callback
     }
 
-    # 10. Refresh Group Policy pada Windows Pro+
+    # 11. Refresh Group Policy pada Windows Pro+
     $cvKey = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion" -ErrorAction SilentlyContinue
     $editionId = ""
     if ($null -ne $cvKey -and $null -ne $cvKey.EditionID) { $editionId = $cvKey.EditionID }

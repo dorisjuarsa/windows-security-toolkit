@@ -60,12 +60,14 @@ if (-not (Test-Path $script:LogsDir)) {
     New-Item -Path $script:LogsDir -ItemType Directory -Force | Out-Null
 }
 
-# Muat modul USB & Chrome (dot-source agar fungsi bisa dipanggil langsung)
+# Muat modul USB, Chrome & OpenSSH (dot-source agar fungsi bisa dipanggil langsung)
 $usbScriptPath    = Join-Path $PSScriptRoot "usb_control.ps1"
 $chromeScriptPath = Join-Path $PSScriptRoot "chrome_policy.ps1"
+$sshScriptPath    = Join-Path $PSScriptRoot "ssh_control.ps1"
 
 if (Test-Path $usbScriptPath)    { . $usbScriptPath }
 if (Test-Path $chromeScriptPath) { . $chromeScriptPath }
+if (Test-Path $sshScriptPath)    { . $sshScriptPath }
 
 # ==============================================================================
 # FUNGSI LOGGING AUDIT TRAIL (KONSOL / GUI + FILE LOG)
@@ -260,6 +262,12 @@ function Invoke-PreHardeningBackup {
                 }
             }
             Write-HardeningLog "Backup Registry selesai ($exportedCount file .reg tersimpan di $backupDir)." "OK" $Callback
+
+            $sshdCfg = Join-Path $env:ProgramData "ssh\sshd_config"
+            if (Test-Path $sshdCfg) {
+                Copy-Item -Path $sshdCfg -Destination (Join-Path $backupDir "sshd_config.bak") -Force -ErrorAction SilentlyContinue
+                Write-HardeningLog "Backup sshd_config tersimpan di $backupDir\sshd_config.bak." "INFO" $Callback
+            }
         }
     }
 
@@ -1044,7 +1052,28 @@ function Invoke-HardeningAll {
         Write-HardeningLog "Modul Kebijakan Google Chrome dilewati." "INFO" $Callback
     }
 
-    # 6. Edition-Aware Group Policy Refresh (Khusus Windows Pro/Enterprise/Education)
+    # 6. Modul OpenSSH Server (Remote Admin IT - memanggil fungsi dari ssh_control.ps1)
+    # Dijalankan SETELAH Invoke-FirewallHardening agar aturan Firewall SSH tidak ikut terhapus saat reset grup Firewall.
+    if ($mods.enable_openssh_server -eq $true -and ($SkipModules -notcontains "ssh")) {
+        Write-HardeningLog "Modul: OpenSSH Server (Remote Admin IT)" "SECTION" $Callback
+        if ($null -ne $config.openssh_server) {
+            $fallbackAdm = "ITAdmin"
+            if ($null -ne $config.admin_account -and $null -ne $config.admin_account.username) {
+                $fallbackAdm = $config.admin_account.username
+            }
+            $sshLogBridge = {
+                param($msg, $lvl)
+                Write-HardeningLog -Message $msg -Level $lvl -Callback $script:ActiveHardeningCallback
+            }
+            Set-SshServerPolicy -SshConfig $config.openssh_server -FallbackAdminUser $fallbackAdm -DryRun:$DryRun -LogCallback $sshLogBridge | Out-Null
+        } else {
+            Write-HardeningLog "Bagian 'openssh_server' tidak ditemukan di config.json, dilewati." "WARN" $Callback
+        }
+    } else {
+        Write-HardeningLog "Modul OpenSSH Server dilewati." "INFO" $Callback
+    }
+
+    # 7. Edition-Aware Group Policy Refresh (Khusus Windows Pro/Enterprise/Education)
     Write-HardeningLog "Tahap Akhir: Sinkronisasi Kebijakan Sistem" "SECTION" $Callback
     if ($sysInfo.IsHomeEdition) {
         Write-HardeningLog "Edition-Aware: Windows Home terdeteksi -> gpupdate dilewati dengan aman (semua Registry Policy tetap aktif)." "INFO" $Callback

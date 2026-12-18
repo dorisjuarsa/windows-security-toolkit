@@ -26,6 +26,7 @@ if (-not (Test-Path $script:LogsDir)) {
 # Muat semua modul engine (dot-source)
 . (Join-Path $PSScriptRoot "usb_control.ps1")
 . (Join-Path $PSScriptRoot "chrome_policy.ps1")
+. (Join-Path $PSScriptRoot "ssh_control.ps1")
 . (Join-Path $PSScriptRoot "apply_hardening.ps1")
 . (Join-Path $PSScriptRoot "rollback.ps1")
 
@@ -87,7 +88,7 @@ $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.
 # ==============================================================================
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Windows 10/11 Client Security Hardening Toolkit v1.0"
-$form.Size = New-Object System.Drawing.Size(940, 700)
+$form.Size = New-Object System.Drawing.Size(940, 760)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedSingle"
 $form.MaximizeBox = $false
@@ -133,7 +134,7 @@ $grpStatus = New-Object System.Windows.Forms.GroupBox
 $grpStatus.Text = "Status Keamanan Komputer Saat Ini"
 $grpStatus.Font = $fontBold
 $grpStatus.Location = New-Object System.Drawing.Point(16, 82)
-$grpStatus.Size = New-Object System.Drawing.Size(892, 92)
+$grpStatus.Size = New-Object System.Drawing.Size(892, 118)
 $grpStatus.BackColor = $colorCardBg
 $form.Controls.Add($grpStatus)
 
@@ -162,13 +163,15 @@ $lblStatChrome   = New-StatusLabel -X 605 -Y 26 -Title "Chrome Policy:"
 $lblStatFirewall = New-StatusLabel -X 14  -Y 56 -Title "Windows Firewall:"
 $lblStatCfa      = New-StatusLabel -X 310 -Y 56 -Title "Defender CFA:"
 $lblStatOperator = New-StatusLabel -X 605 -Y 56 -Title "Akun Kantor:"
+$lblStatSsh      = New-StatusLabel -X 14  -Y 84 -Title "OpenSSH Server:"
+$lblStatSsh.Size = New-Object System.Drawing.Size(260, 20)
 
 # ==============================================================================
 # TAB CONTROL UTAMA (4 TAB)
 # ==============================================================================
 $tabs = New-Object System.Windows.Forms.TabControl
-$tabs.Location = New-Object System.Drawing.Point(16, 184)
-$tabs.Size = New-Object System.Drawing.Size(892, 464)
+$tabs.Location = New-Object System.Drawing.Point(16, 208)
+$tabs.Size = New-Object System.Drawing.Size(892, 500)
 $tabs.Font = $fontNormal
 $form.Controls.Add($tabs)
 
@@ -194,7 +197,7 @@ $grpModules = New-Object System.Windows.Forms.GroupBox
 $grpModules.Text = "Pilih Modul Keamanan yang Akan Diterapkan (Default dari config.json)"
 $grpModules.Font = $fontBold
 $grpModules.Location = New-Object System.Drawing.Point(14, 14)
-$grpModules.Size = New-Object System.Drawing.Size(856, 290)
+$grpModules.Size = New-Object System.Drawing.Size(856, 318)
 $tabMain.Controls.Add($grpModules)
 
 function New-ModuleCheckbox {
@@ -219,6 +222,8 @@ $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA 
 $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blokir SMB 445 Inbound, Izinkan Accurate 3050 & AnyDesk 7070)" -Checked ([bool]$m.enable_firewall_hardening)
 $chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage (Flashdisk / HDD Eksternal):" -Checked ([bool]$m.enable_usb_control)
 $chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Google Chrome (URL & Ekstensi):" -Checked ([bool]$m.enable_chrome_policy)
+$chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Admin IT via SSH - Hanya ITAdmin & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
+$chkSsh.Size   = New-Object System.Drawing.Size(780, 24)
 
 $cmbUsbModeMain = New-Object System.Windows.Forms.ComboBox
 $cmbUsbModeMain.DropDownStyle = "DropDownList"
@@ -243,7 +248,7 @@ $chkDryRun = New-Object System.Windows.Forms.CheckBox
 $chkDryRun.Text = "Mode Simulasi (Dry-Run) - Uji coba aman tanpa mengubah Registry / sistem"
 $chkDryRun.Font = $fontBold
 $chkDryRun.ForeColor = [System.Drawing.Color]::FromArgb(3, 105, 161)
-$chkDryRun.Location = New-Object System.Drawing.Point(18, 314)
+$chkDryRun.Location = New-Object System.Drawing.Point(18, 342)
 $chkDryRun.Size = New-Object System.Drawing.Size(650, 24)
 $chkDryRun.Checked = $false
 $tabMain.Controls.Add($chkDryRun)
@@ -255,7 +260,7 @@ $btnApply.Font = $fontBold
 $btnApply.BackColor = $colorPrimary
 $btnApply.ForeColor = [System.Drawing.Color]::White
 $btnApply.FlatStyle = "Flat"
-$btnApply.Location = New-Object System.Drawing.Point(18, 352)
+$btnApply.Location = New-Object System.Drawing.Point(18, 376)
 $btnApply.Size = New-Object System.Drawing.Size(210, 42)
 $tabMain.Controls.Add($btnApply)
 
@@ -265,7 +270,7 @@ $btnRollback.Font = $fontBold
 $btnRollback.BackColor = $colorDanger
 $btnRollback.ForeColor = [System.Drawing.Color]::White
 $btnRollback.FlatStyle = "Flat"
-$btnRollback.Location = New-Object System.Drawing.Point(242, 352)
+$btnRollback.Location = New-Object System.Drawing.Point(242, 376)
 $btnRollback.Size = New-Object System.Drawing.Size(225, 42)
 $tabMain.Controls.Add($btnRollback)
 
@@ -275,7 +280,7 @@ $btnRefresh.Font = $fontNormal
 $btnRefresh.BackColor = $colorSecondary
 $btnRefresh.ForeColor = [System.Drawing.Color]::White
 $btnRefresh.FlatStyle = "Flat"
-$btnRefresh.Location = New-Object System.Drawing.Point(482, 352)
+$btnRefresh.Location = New-Object System.Drawing.Point(482, 376)
 $btnRefresh.Size = New-Object System.Drawing.Size(170, 42)
 $tabMain.Controls.Add($btnRefresh)
 
@@ -285,14 +290,14 @@ $btnOpenLogs.Font = $fontNormal
 $btnOpenLogs.BackColor = $colorSecondary
 $btnOpenLogs.ForeColor = [System.Drawing.Color]::White
 $btnOpenLogs.FlatStyle = "Flat"
-$btnOpenLogs.Location = New-Object System.Drawing.Point(668, 352)
+$btnOpenLogs.Location = New-Object System.Drawing.Point(668, 376)
 $btnOpenLogs.Size = New-Object System.Drawing.Size(196, 42)
 $tabMain.Controls.Add($btnOpenLogs)
 
 $lblNoteMain = New-Object System.Windows.Forms.Label
 $lblNoteMain.Text = "Catatan: Backup Registry otomatis dibuat di folder logs\ sebelum penerapan. Keyboard, mouse, printer USB, dan AnyDesk tetap aman."
 $lblNoteMain.ForeColor = [System.Drawing.Color]::DimGray
-$lblNoteMain.Location = New-Object System.Drawing.Point(18, 404)
+$lblNoteMain.Location = New-Object System.Drawing.Point(18, 428)
 $lblNoteMain.Size = New-Object System.Drawing.Size(850, 22)
 $tabMain.Controls.Add($lblNoteMain)
 
@@ -502,6 +507,7 @@ function Populate-GuiFromConfig {
         $chkFirewall.Checked   = [bool]$mods.enable_firewall_hardening
         $chkUsb.Checked        = [bool]$mods.enable_usb_control
         $chkChrome.Checked     = [bool]$mods.enable_chrome_policy
+        $chkSsh.Checked        = [bool]$mods.enable_openssh_server
     }
     if ($null -ne $script:Config.usb_storage.mode) {
         $cmbUsbModeMain.SelectedItem = $script:Config.usb_storage.mode
@@ -635,6 +641,22 @@ function Update-DashboardStatus {
     } else {
         $lblStatOperator.Text = "$admName OK ($opName belum)"
         $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGoldenrod
+    }
+
+    # 7. OpenSSH Server
+    try {
+        $sshSt = Get-SshServerStatus
+        $lblStatSsh.Text = $sshSt.Label
+        if ($sshSt.ServiceStatus -eq "Running" -and $sshSt.IsHardened) {
+            $lblStatSsh.ForeColor = [System.Drawing.Color]::DarkGreen
+        } elseif ($sshSt.ServiceStatus -eq "Running") {
+            $lblStatSsh.ForeColor = [System.Drawing.Color]::DarkGoldenrod
+        } else {
+            $lblStatSsh.ForeColor = [System.Drawing.Color]::DimGray
+        }
+    } catch {
+        $lblStatSsh.Text = "Tidak Terbaca"
+        $lblStatSsh.ForeColor = [System.Drawing.Color]::DimGray
     }
 }
 
@@ -873,6 +895,7 @@ $btnApply.Add_Click({
     if (-not $chkFirewall.Checked)   { $skip += "firewall" }
     if (-not $chkUsb.Checked)        { $skip += "usb" }
     if (-not $chkChrome.Checked)     { $skip += "chrome" }
+    if (-not $chkSsh.Checked)        { $skip += "ssh" }
 
     # Jika bukan simulasi dan modul akun aktif, minta password hanya untuk akun baru yang belum ada di PC
     $secAdmPw = $null
@@ -935,7 +958,7 @@ $btnApply.Add_Click({
 $btnRollback.Add_Click({
     $isDry = $chkDryRun.Checked
     $confirm = [System.Windows.Forms.MessageBox]::Show(
-        "Apakah Anda yakin ingin mengembalikan seluruh pengaturan keamanan (USB, Chrome, WSH, UAC, Office, Defender CFA, Firewall) ke default Windows?`r`n`r`nAkun Operator TIDAK akan dihapus otomatis demi keamanan data.",
+        "Apakah Anda yakin ingin mengembalikan seluruh pengaturan keamanan (USB, Chrome, OpenSSH, WSH, UAC, Office, Defender CFA, Firewall) ke default Windows?`r`n`r`nAkun ITAdmin & Operator TIDAK akan dihapus otomatis demi keamanan data.",
         "Konfirmasi Safe Rollback",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning

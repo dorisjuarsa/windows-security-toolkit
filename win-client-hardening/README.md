@@ -31,8 +31,12 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
    - Mendukung mode `blacklist_specific` (default: blokir situs berisiko/medsos/file-sharing) maupun `whitelist_only` (blokir `*`, hanya izinkan `url_allowlist`).
    - Sudah berisi default `url_allowlist` untuk **Accurate Online**, **Office/Microsoft**, **AnyDesk**, **Pajak**, dan jaringan lokal (`192.168.*`, `10.*`).
    - Memblokir seluruh ekstensi tidak terdaftar (`*`), mengaktifkan Safe Browsing & Download Restrictions, serta menonaktifkan Incognito, Guest Mode, DevTools, dan Password Manager.
-7. **Safe Rollback & Audit Trail**
-   - Sebelum menerapkan hardening, toolkit membuat backup Registry otomatis di `logs\backup_YYYYMMDD_HHMMSS\` dan mencoba membuat System Restore Point.
+7. **OpenSSH Server Terkendali (Remote Admin IT via SSH/SCP)**
+   - Otomatis memasang & mengaktifkan fitur resmi Windows **OpenSSH Server** (`OpenSSH.Server~~~~0.0.1.0`, berjalan di Windows 10/11 **Home & Pro**) serta mengatur default shell ke PowerShell.
+   - Hanya mengizinkan login SSH untuk akun **`ITAdmin`** (`AllowUsers itadmin` huruf kecil sesuai standar Win32-OpenSSH); akun **`Operator` otomatis ditolak**.
+   - Default ideal untuk mulai praktik: **Password + SSH Key** aktif dan Firewall TCP 22 dibatasi ke **`LocalSubnet`**. Untuk produksi paling aman, cukup isi `authorized_public_keys` di `config.json`, ubah `allow_password_auth: false` (dilengkapi pengaman anti-lockout), dan batasi `allowed_sources` ke IP Server Ubuntu/PC IT saja.
+8. **Safe Rollback & Audit Trail**
+   - Sebelum menerapkan hardening, toolkit membuat backup Registry otomatis (`logs\backup_YYYYMMDD_HHMMSS\`), backup `sshd_config`, dan mencoba membuat System Restore Point.
    - Semua aktivitas dicatat di `logs\hardening_*.log` dan `logs\rollback_*.log`.
 
 ---
@@ -51,6 +55,7 @@ win-client-hardening/
 │   ├── apply_hardening.ps1   # Engine utama hardening modular
 │   ├── usb_control.ps1       # Modul kontrol USB Storage (Disable/ReadOnly/Enable)
 │   ├── chrome_policy.ps1     # Modul Google Chrome Registry Policy
+│   ├── ssh_control.ps1       # Modul OpenSSH Server (Remote Admin IT via SSH/SCP)
 │   └── rollback.ps1          # Engine pemulihan (Safe Rollback)
 └── logs/                     # Output otomatis log audit & backup Registry (.reg)
 ```
@@ -69,6 +74,7 @@ win-client-hardening/
 | Windows Firewall + Whitelist Accurate/AnyDesk | Didukung | Didukung |
 | Kontrol USB (`Disable` / `ReadOnly` / `Enable`) | Didukung (`USBSTOR` + GPO) | Didukung (`USBSTOR` + `WriteProtect`) |
 | Google Chrome Registry Policy | Didukung | Didukung |
+| OpenSSH Server (Remote Admin IT) | Didukung | Didukung |
 | `gpupdate /force` | Dijalankan | Dilewati otomatis dengan aman |
 
 ---
@@ -110,6 +116,11 @@ win-client-hardening/
 .\scripts\chrome_policy.ps1 -Action Status
 .\scripts\chrome_policy.ps1 -Action Apply
 .\scripts\chrome_policy.ps1 -Action Revert
+
+# Kontrol OpenSSH Server (Remote Admin IT)
+.\scripts\ssh_control.ps1 -Action Status
+.\scripts\ssh_control.ps1 -Action Apply
+.\scripts\ssh_control.ps1 -Action Disable
 ```
 
 ### D. Mengembalikan Semua Pengaturan (Safe Rollback)
@@ -140,6 +151,7 @@ win-client-hardening/
      - **Google Chrome:** Buka `chrome://policy`, klik **Reload policies** -> pastikan `URLAllowlist`, `URLBlocklist`, dan `ExtensionInstallBlocklist` muncul. Coba buka `facebook.com` (diblokir) vs `accurate.id` (diizinkan).
      - **USB Storage:** Pasang USB virtual/flashdisk di VirtualBox -> tidak terbaca di mode `Disable`, atau tidak bisa copy file ke flashdisk di mode `ReadOnly`. Mouse/keyboard tetap normal.
      - **Akun Operator:** Login sebagai `Operator` -> coba jalankan installer `.exe`/`.msi` -> harus meminta password Administrator (UAC).
+     - **OpenSSH Server:** Dari host Linux / Server Ubuntu jalankan `ssh itadmin@<IP-VM>` -> harus berhasil masuk PowerShell. Coba `ssh operator@<IP-VM>` -> harus ditolak.
      - **Aplikasi Kantor:** Pastikan Accurate, Office 2021, dan AnyDesk tetap berjalan normal.
 6. **Uji Rollback:**
    - Login kembali sebagai Administrator, jalankan **`Run_Rollback.bat`**, restart VM, lalu verifikasi `test.vbs`, `chrome://policy`, dan USB Storage kembali ke kondisi semula.
