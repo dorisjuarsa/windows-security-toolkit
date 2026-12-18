@@ -382,8 +382,8 @@ function Invoke-HardeningRollback {
     }
 
     # 10. Catatan Akun Kantor (aman terhadap data user)
-    Write-RollbackLog "10. Penanganan Akun Kantor (ITAdmin & Operator)" "SECTION" $Callback
-    $admName = "ITAdmin"
+    Write-RollbackLog "10. Penanganan Akun Kantor (Admin & Operator)" "SECTION" $Callback
+    $admName = "Admin"
     if ($null -ne $config -and $null -ne $config.admin_account -and $null -ne $config.admin_account.username) {
         $admName = $config.admin_account.username
     }

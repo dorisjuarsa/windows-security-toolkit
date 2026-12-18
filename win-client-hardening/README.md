@@ -10,11 +10,11 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
    - Otomatis mendeteksi edisi Windows (`Core*` = Home vs `Professional/Enterprise/Education` = Pro+).
    - Pada Windows Home, fitur yang khusus Pro/Enterprise (seperti `gpupdate` dan aturan Defender ASR tertentu) dilewati secara aman tanpa error, sementara seluruh kebijakan Registry, Firewall, Defender CFA, USB, dan Chrome tetap berjalan penuh.
    - Otomatis menolak eksekusi pada Windows Server (`ProductType != 1`).
-2. **Provisioning Akun Kantor (`ITAdmin` & `Operator`) + UAC**
+2. **Provisioning Akun Kantor (`Admin` & `Operator`) + UAC**
    - **Aman untuk master clone VirtualBox:** Akun pribadi bawaan VM yang sedang Anda pakai login **tidak disentuh/tidak diubah**.
-   - Otomatis membuat akun **`ITAdmin`** (tampilan `IT Administrator`, grup `Administrators`) dan akun **`Operator`** (tampilan `Operator Kantor`, grup `Users` / Standard User) dengan deteksi SID grup lokal (aman untuk Windows EN & ID).
-   - **Zero Hardcoded Password:** Tidak ada password yang ditulis di `.ps1` maupun `config.json`. Jika `ITAdmin` atau `Operator` belum ada, GUI memunculkan dialog input password bertanda bintang (`****`) dan CLI meminta input aman (`Read-Host -AsSecureString`).
-   - Menutup celah `AlwaysInstallElevated = 0`, menerapkan `DisableMSI = 1` bagi pengguna non-admin, memperketat UAC di *Secure Desktop*, serta memblokir **Command Prompt (`DisableCMD`)** & **Registry Editor (`DisableRegistryTools`)** + menampilkan ekstensi file khusus pada profil akun **`Operator`** (akun `ITAdmin` tetap bebas).
+   - Otomatis membuat akun **`Admin`** (tampilan `Administrator`, grup `Administrators`) dan akun **`Operator`** (tampilan `Operator`, grup `Users` / Standard User) dengan deteksi SID grup lokal (aman untuk Windows EN & ID).
+   - **Zero Hardcoded Password:** Tidak ada password yang ditulis di `.ps1` maupun `config.json`. Jika `Admin` atau `Operator` belum ada, GUI memunculkan dialog input password bertanda bintang (`****`) dan CLI meminta input aman (`Read-Host -AsSecureString`).
+   - Menutup celah `AlwaysInstallElevated = 0`, menerapkan `DisableMSI = 1` bagi pengguna non-admin, memperketat UAC di *Secure Desktop*, serta memblokir **Command Prompt (`DisableCMD`)** & **Registry Editor (`DisableRegistryTools`)** + menampilkan ekstensi file khusus pada profil akun **`Operator`** (akun `Admin` tetap bebas).
 3. **Anti-Ransomware, Blokir `.exe` Downloads/AppData (SRP), Auto Screen Lock & Kunci ACL**
    - Menonaktifkan **Windows Script Host (WSH)** untuk memblokir eksekusi `.vbs`, `.vbe`, `.js`, `.jse`, `.wsf`, `.wsh`.
    - Menerapkan **Software Restriction Policies (SRP)** khusus non-Admin (`PolicyScope = 1`) untuk memblokir eksekusi `.exe`/`.msi`/`.bat`/`.cmd`/`.ps1` portable/unduhan di `Downloads`, `Desktop`, `AppData`, dan `Temp` (aplikasi resmi di `C:\Program Files` & shortcut `.lnk` tetap jalan normal).
@@ -37,7 +37,7 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
    - Memblokir seluruh ekstensi tidak terdaftar (`*`), mengaktifkan Safe Browsing & Download Restrictions, serta menonaktifkan Incognito, Guest Mode, DevTools, dan Password Manager.
 7. **OpenSSH Server Terkendali (Remote Admin IT via SSH/SCP)**
    - Otomatis memasang & mengaktifkan fitur resmi Windows **OpenSSH Server** (`OpenSSH.Server~~~~0.0.1.0`, berjalan di Windows 10/11 **Home & Pro**) serta mengatur default shell ke PowerShell.
-   - Hanya mengizinkan login SSH untuk akun **`ITAdmin`** (`AllowUsers itadmin` huruf kecil sesuai standar Win32-OpenSSH); akun **`Operator` otomatis ditolak**.
+   - Hanya mengizinkan login SSH untuk akun **`Admin`** (`AllowUsers admin` huruf kecil sesuai standar Win32-OpenSSH); akun **`Operator` otomatis ditolak**.
    - Default ideal untuk mulai praktik: **Password + SSH Key** aktif dan Firewall TCP 22 dibatasi ke **`LocalSubnet`**. Untuk produksi paling aman, cukup isi `authorized_public_keys` di `config.json`, ubah `allow_password_auth: false` (dilengkapi pengaman anti-lockout), dan batasi `allowed_sources` ke IP Server Ubuntu/PC IT saja.
 8. **Safe Rollback & Audit Trail**
    - Sebelum menerapkan hardening, toolkit membuat backup Registry otomatis (`logs\backup_YYYYMMDD_HHMMSS\`), backup `sshd_config`, dan mencoba membuat System Restore Point.
@@ -93,11 +93,11 @@ win-client-hardening/
 
 ### A. Mode GUI (Disarankan untuk Teknisi)
 1. Salin folder `win-client-hardening` ke komputer target (misal `C:\Tools\win-client-hardening`).
-2. Sesuaikan `config.json` bila diperlukan (misalnya nama akun `ITAdmin`/`Operator`, path Accurate jika berbeda, atau daftar situs Chrome). Password **tidak** perlu ditulis di `config.json`.
+2. Sesuaikan `config.json` bila diperlukan (misalnya nama akun `Admin`/`Operator`, path Accurate jika berbeda, atau daftar situs Chrome). Password **tidak** perlu ditulis di `config.json`.
 3. Klik dua kali **`Run_Security_GUI.bat`** lalu klik **Yes** pada prompt UAC.
 4. Di tab **Hardening Utama**:
    - Centang **Mode Simulasi (Dry-Run)** jika ingin menguji terlebih dahulu tanpa mengubah sistem.
-   - Klik **Terapkan Hardening**; jika akun `ITAdmin` atau `Operator` belum ada di PC, akan muncul dialog input password interaktif (`****`). Pantau progres secara *real-time* di tab **Log Eksekusi**.
+   - Klik **Terapkan Hardening**; jika akun `Admin` atau `Operator` belum ada di PC, akan muncul dialog input password interaktif (`****`). Pantau progres secara *real-time* di tab **Log Eksekusi**.
 5. Untuk perubahan cepat USB Storage atau daftar URL Chrome, gunakan tab **Kontrol USB & Chrome**.
 
 ### B. Mode CLI Cepat (Tanpa GUI)
@@ -161,7 +161,7 @@ win-client-hardening/
      - **Google Chrome:** Buka `chrome://policy`, klik **Reload policies** -> pastikan `URLAllowlist`, `URLBlocklist`, dan `ExtensionInstallBlocklist` muncul. Coba buka `facebook.com` (diblokir) vs `accurate.id` (diizinkan).
      - **USB Storage:** Pasang USB virtual/flashdisk di VirtualBox -> tidak terbaca di mode `Disable`, atau tidak bisa copy file ke flashdisk di mode `ReadOnly`. Mouse/keyboard tetap normal.
      - **Akun Operator:** Login sebagai `Operator` -> coba jalankan installer `.exe`/`.msi` -> harus meminta password Administrator (UAC).
-     - **OpenSSH Server:** Dari host Linux / Server Ubuntu jalankan `ssh itadmin@<IP-VM>` -> harus berhasil masuk PowerShell. Coba `ssh operator@<IP-VM>` -> harus ditolak.
+     - **OpenSSH Server:** Dari host Linux / Server Ubuntu jalankan `ssh admin@<IP-VM>` -> harus berhasil masuk PowerShell. Coba `ssh operator@<IP-VM>` -> harus ditolak.
      - **Aplikasi Kantor:** Pastikan Accurate, Office 2021, dan AnyDesk tetap berjalan normal.
 6. **Uji Rollback:**
    - Login kembali sebagai Administrator, jalankan **`Run_Rollback.bat`**, restart VM, lalu verifikasi `test.vbs`, `chrome://policy`, dan USB Storage kembali ke kondisi semula.

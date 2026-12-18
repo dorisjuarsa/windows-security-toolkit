@@ -185,7 +185,7 @@ function Set-SshServerPolicy {
         [PSObject]$SshConfig,
 
         [Parameter(Mandatory = $false)]
-        [string]$FallbackAdminUser = "ITAdmin",
+        [string]$FallbackAdminUser = "Admin",
 
         [Parameter(Mandatory = $false)]
         [switch]$DryRun,
@@ -537,7 +537,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             Write-SshLog "Bagian 'openssh_server' tidak ditemukan di $ConfigPath" "ERROR"
             exit 1
         }
-        $fallbackAdm = "ITAdmin"
+        $fallbackAdm = "Admin"
         if ($null -ne $cfg.admin_account -and $null -ne $cfg.admin_account.username) {
             $fallbackAdm = $cfg.admin_account.username
         }

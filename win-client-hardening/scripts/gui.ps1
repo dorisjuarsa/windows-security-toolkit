@@ -253,7 +253,7 @@ function New-ModuleCheckbox {
 }
 
 $m = $script:Config.modules
-$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (ITAdmin & Operator + Blokir MSI, CMD & Regedit untuk Operator)" -Checked ([bool]$m.enable_operator_account_hardening)
+$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Admin & Operator + Blokir MSI, CMD & Regedit untuk Operator)" -Checked ([bool]$m.enable_operator_account_hardening)
 $chkOperator.Size = New-Object System.Drawing.Size(760, 24)
 $chkUac        = New-ModuleCheckbox -X 18 -Y 58  -Text "2. Hardening UAC (Wajib password Admin di Secure Desktop)" -Checked ([bool]$m.enable_uac_hardening)
 $chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware, Blokir .exe Downloads/AppData (SRP), Auto Screen Lock & Kunci ACL" -Checked ([bool]$m.enable_ransomware_script_protection)
@@ -263,7 +263,7 @@ $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA 
 $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blokir SMB 445 Inbound, Izinkan Accurate 3050 & AnyDesk 7070)" -Checked ([bool]$m.enable_firewall_hardening)
 $chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & Transfer File HP/MTP (Mouse/Keyboard Aman):" -Checked ([bool]$m.enable_usb_control)
 $chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Google Chrome & Microsoft Edge (URL & Ekstensi):" -Checked ([bool]$m.enable_chrome_policy)
-$chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Admin IT via SSH - Hanya ITAdmin & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
+$chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Admin IT via SSH - Hanya Admin & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
 $chkSsh.Size   = New-Object System.Drawing.Size(780, 24)
 
 $cmbUsbModeMain = New-Object System.Windows.Forms.ComboBox
@@ -588,7 +588,7 @@ $txtSshPort.Location = New-Object System.Drawing.Point(14, 40)
 $txtSshPort.Size = New-Object System.Drawing.Size(80, 24)
 $grpSshEditor.Controls.Add($txtSshPort)
 
-New-SmallLabel $grpSshEditor 108 22 280 "Allowed Users (pisah koma, misal ITAdmin):" | Out-Null
+New-SmallLabel $grpSshEditor 108 22 280 "Allowed Users (pisah koma, misal Admin):" | Out-Null
 $txtSshUsers = New-Object System.Windows.Forms.TextBox
 $txtSshUsers.Font = $fontNormal
 $txtSshUsers.Location = New-Object System.Drawing.Point(108, 40)
@@ -904,7 +904,7 @@ function Populate-GuiFromConfig {
     if ($null -ne $script:Config.openssh_server) {
         $sshCfg = $script:Config.openssh_server
         $txtSshPort.Text = if ($null -ne $sshCfg.port) { [string]$sshCfg.port } else { "22" }
-        $txtSshUsers.Text = if ($null -ne $sshCfg.allowed_users) { (@($sshCfg.allowed_users) -join ", ") } else { "ITAdmin" }
+        $txtSshUsers.Text = if ($null -ne $sshCfg.allowed_users) { (@($sshCfg.allowed_users) -join ", ") } else { "Admin" }
         $txtSshSources.Text = if ($null -ne $sshCfg.allowed_sources) { (@($sshCfg.allowed_sources) -join ", ") } else { "LocalSubnet" }
         $chkSshPwAuth.Checked = if ($null -ne $sshCfg.allow_password_auth) { [bool]$sshCfg.allow_password_auth } else { $true }
         $txtSshKeys.Text = if ($null -ne $sshCfg.authorized_public_keys) { (@($sshCfg.authorized_public_keys) -join "`r`n") } else { "" }
@@ -1002,8 +1002,8 @@ function Update-DashboardStatus {
         $lblStatCfa.ForeColor = [System.Drawing.Color]::DimGray
     }
 
-    # 6. Akun Kantor (ITAdmin & Operator)
-    $admName = "ITAdmin"
+    # 6. Akun Kantor (Admin & Operator)
+    $admName = "Admin"
     if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
         $admName = $script:Config.admin_account.username
     }
@@ -1063,7 +1063,7 @@ function Update-DashboardStatus {
 }
 
 # ==============================================================================
-# DIALOG INPUT PASSWORD AMAN UNTUK PEMBUATAN AKUN BARU (ITAdmin / Operator)
+# DIALOG INPUT PASSWORD AMAN UNTUK PEMBUATAN AKUN BARU (Admin / Operator)
 # ==============================================================================
 function Show-AccountPasswordDialog {
     param(
@@ -1527,7 +1527,7 @@ $btnApply.Add_Click({
 $btnRollback.Add_Click({
     $isDry = $chkDryRun.Checked
     $confirm = [System.Windows.Forms.MessageBox]::Show(
-        "Apakah Anda yakin ingin mengembalikan seluruh pengaturan keamanan (USB, Chrome, OpenSSH, WSH, UAC, Office, Defender CFA, Firewall) ke default Windows?`r`n`r`nAkun ITAdmin & Operator TIDAK akan dihapus otomatis demi keamanan data.",
+        "Apakah Anda yakin ingin mengembalikan seluruh pengaturan keamanan (USB, Chrome, OpenSSH, WSH, UAC, Office, Defender CFA, Firewall) ke default Windows?`r`n`r`nAkun Admin & Operator TIDAK akan dihapus otomatis demi keamanan data.",
         "Konfirmasi Safe Rollback",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning
@@ -1624,7 +1624,7 @@ function Sync-NetTabToConfig {
         $sshPortNum = $parsedPort
     }
     $sshUsers = @($txtSshUsers.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-    if ($sshUsers.Count -eq 0) { $sshUsers = @("ITAdmin") }
+    if ($sshUsers.Count -eq 0) { $sshUsers = @("Admin") }
 
     $sshSources = @($txtSshSources.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
     if ($sshSources.Count -eq 0) { $sshSources = @("LocalSubnet") }
@@ -1703,7 +1703,7 @@ $btnApplyFwSsh.Add_Click({
         $null = Sync-NetTabToConfig
         $isDry = $chkDryRun.Checked
         Invoke-FirewallHardening -Config $script:Config -DryRun:$isDry -Callback $script:GuiLogCallback
-        $fallbackAdm = "ITAdmin"
+        $fallbackAdm = "Admin"
         if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
             $fallbackAdm = $script:Config.admin_account.username
         }

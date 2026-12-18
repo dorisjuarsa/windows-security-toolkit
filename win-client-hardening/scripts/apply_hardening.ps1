@@ -615,7 +615,7 @@ function Read-PasswordFromConsole {
 }
 
 # ==============================================================================
-# MODUL 1A: PROVISIONING AKUN ADMIN KANTOR (ITAdmin) TANPA MENYENTUH AKUN VM
+# MODUL 1A: PROVISIONING AKUN ADMIN KANTOR (Admin) TANPA MENYENTUH AKUN VM
 # ==============================================================================
 function Invoke-AdminAccountProvisioning {
     param(
@@ -694,9 +694,9 @@ function Invoke-OperatorAccountHardening {
         [scriptblock]$Callback = $null
     )
 
-    Write-HardeningLog "Modul: Provisioning Akun Kantor (ITAdmin & Operator) & Blokir Instalasi" "SECTION" $Callback
+    Write-HardeningLog "Modul: Provisioning Akun Kantor (Admin & Operator) & Blokir Instalasi" "SECTION" $Callback
 
-    # 0. Siapkan akun Administrator khusus kantor (misal ITAdmin) tanpa mengubah akun bawaan VM
+    # 0. Siapkan akun Administrator khusus kantor (misal Admin) tanpa mengubah akun bawaan VM
     Invoke-AdminAccountProvisioning -Config $Config -AdminPassword $AdminPassword -DryRun:$DryRun -Callback $Callback
 
     $opCfg = $Config.operator_account
@@ -811,7 +811,7 @@ function Invoke-OperatorAccountHardening {
     }
 
     # 4. Kebijakan khusus profil akun Operator (Blokir CMD, Blokir Regedit, Tampilkan Ekstensi File)
-    #    Hanya diterapkan pada hive Registry milik Operator (ITAdmin & Admin VM tetap bebas penuh!)
+    #    Hanya diterapkan pada hive Registry milik Operator (Admin & Admin VM tetap bebas penuh!)
     $doCmd  = ($opCfg.block_cmd_for_operator -eq $true)
     $doReg  = ($opCfg.block_regedit_for_operator -eq $true)
     $doExt  = ($opCfg.show_file_extensions_for_operator -eq $true)
@@ -936,7 +936,7 @@ function Invoke-OperatorUserHivePolicy {
             Set-ItemProperty -Path $advPol -Name "HideFileExt" -Value 0 -Type DWord -Force
         }
 
-        Write-HardeningLog "Kebijakan khusus profil '$Username' diterapkan (Blokir CMD=$BlockCmd, Blokir Regedit=$BlockRegedit, Tampilkan Ekstensi=$ShowFileExt). Akun ITAdmin tetap bebas." "OK" $Callback
+        Write-HardeningLog "Kebijakan khusus profil '$Username' diterapkan (Blokir CMD=$BlockCmd, Blokir Regedit=$BlockRegedit, Tampilkan Ekstensi=$ShowFileExt). Akun Admin tetap bebas." "OK" $Callback
     } catch {
         Write-HardeningLog "Gagal menerapkan kebijakan profil '$Username': $($_.Exception.Message)" "WARN" $Callback
     } finally {
@@ -1109,7 +1109,7 @@ function Invoke-RansomwareAndScriptHardening {
                 if (-not (Test-Path $srpPaths)) { New-Item -Path $srpPaths -Force | Out-Null }
 
                 # DefaultLevel = 262144 (Unrestricted) agar Program Files & Windows tetap berjalan normal
-                # PolicyScope  = 1 -> HANYA berlaku untuk non-Administrator (ITAdmin tetap bebas!)
+                # PolicyScope  = 1 -> HANYA berlaku untuk non-Administrator (Admin tetap bebas!)
                 Set-ItemProperty -Path $srpRoot -Name "DefaultLevel"        -Value 262144 -Type DWord -Force
                 Set-ItemProperty -Path $srpRoot -Name "PolicyScope"         -Value 1      -Type DWord -Force
                 Set-ItemProperty -Path $srpRoot -Name "TransparentEnabled"  -Value 1      -Type DWord -Force
@@ -1583,7 +1583,7 @@ function Invoke-HardeningAll {
     if ($mods.enable_operator_account_hardening -eq $true -and ($SkipModules -notcontains "operator")) {
         Invoke-OperatorAccountHardening -Config $config -AdminPassword $AdminPassword -OperatorPassword $OperatorPassword -DryRun:$DryRun -Callback $Callback
     } else {
-        Write-HardeningLog "Modul Akun Kantor (ITAdmin & Operator) dilewati." "INFO" $Callback
+        Write-HardeningLog "Modul Akun Kantor (Admin & Operator) dilewati." "INFO" $Callback
     }
 
     if ($mods.enable_uac_hardening -eq $true -and ($SkipModules -notcontains "uac")) {
@@ -1656,7 +1656,7 @@ function Invoke-HardeningAll {
     if ($mods.enable_openssh_server -eq $true -and ($SkipModules -notcontains "ssh")) {
         Write-HardeningLog "Modul: OpenSSH Server (Remote Admin IT)" "SECTION" $Callback
         if ($null -ne $config.openssh_server) {
-            $fallbackAdm = "ITAdmin"
+            $fallbackAdm = "Admin"
             if ($null -ne $config.admin_account -and $null -ne $config.admin_account.username) {
                 $fallbackAdm = $config.admin_account.username
             }

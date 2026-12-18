@@ -24,8 +24,8 @@
   },
   "admin_account": {
     "ensure_admin_user_exists": true,
-    "username": "ITAdmin",
-    "full_name": "IT Administrator",
+    "username": "Admin",
+    "full_name": "Administrator",
     "description": "Akun Administrator khusus tim IT",
     "password_never_expires": true,
     "user_cannot_change_password": false,
@@ -34,7 +34,7 @@
   "operator_account": {
     "ensure_operator_user_exists": true,
     "username": "Operator",
-    "full_name": "Operator Kantor",
+    "full_name": "Operator",
     "description": "Akun standar operator harian kantor",
     "password_never_expires": true,
     "user_cannot_change_password": false,
@@ -229,12 +229,12 @@
     "default_shell_powershell": true,
     "allow_password_auth": true,
     "allowed_users": [
-      "ITAdmin"
+      "Admin"
     ],
     "allowed_sources": [
       "LocalSubnet"
     ],
     "authorized_public_keys": [],
-    "_keterangan": "Default ideal untuk mulai praktik: Password + SSH Key aktif, hanya ITAdmin (Operator otomatis diblokir), Firewall TCP 22 hanya dari LocalSubnet. Untuk produksi paling aman: isi SSH Public Key di authorized_public_keys, ubah allow_password_auth ke false, dan ganti allowed_sources ke IP Server Ubuntu/PC IT (misal [\"192.168.1.10\"])."
+    "_keterangan": "Default ideal untuk mulai praktik: Password + SSH Key aktif, hanya Admin (Operator otomatis diblokir), Firewall TCP 22 hanya dari LocalSubnet. Untuk produksi paling aman: isi SSH Public Key di authorized_public_keys, ubah allow_password_auth ke false, dan ganti allowed_sources ke IP Server Ubuntu/PC IT (misal [\"192.168.1.10\"])."
   }
 }
