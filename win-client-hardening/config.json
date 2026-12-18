@@ -82,7 +82,19 @@
     "default_outbound_action": "Allow",
     "block_inbound_smb_445": true,
     "allow_accurate_firebird_port_3050": true,
-    "allow_anydesk_port_7070": true
+    "allow_anydesk_port_7070": true,
+    "custom_rules": [
+      {
+        "name": "Server File Ubuntu (SMB Outbound)",
+        "direction": "Outbound",
+        "protocol": "TCP",
+        "port": "445",
+        "remote_ip": "LocalSubnet",
+        "action": "Allow",
+        "enabled": true
+      }
+    ],
+    "_keterangan_custom_rules": "Tambahkan aturan IP & Port whitelist khusus kantor di config.local.json (atau lewat tab Firewall & OpenSSH di GUI). direction: Inbound/Outbound, protocol: TCP/UDP/Any, port: angka/daftar koma/Any, remote_ip: IP/CIDR/LocalSubnet/Any, action: Allow/Block."
   },
   "whitelisted_apps": [
     {

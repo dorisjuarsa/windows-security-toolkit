@@ -392,6 +392,18 @@ if ($MyInvocation.InvocationName -ne '.') {
         }
         $rawJson = Get-Content -Path $ConfigPath -Raw -Encoding UTF8
         $cfg = $rawJson | ConvertFrom-Json
+        $localCfgPath = Join-Path (Split-Path -Parent $ConfigPath) "config.local.json"
+        if (Test-Path $localCfgPath) {
+            $localRaw = Get-Content -Path $localCfgPath -Raw -Encoding UTF8
+            if (-not [string]::IsNullOrWhiteSpace($localRaw)) {
+                $localObj = $localRaw | ConvertFrom-Json
+                if ($null -ne $localObj.chrome_policy) {
+                    foreach ($p in $localObj.chrome_policy.PSObject.Properties) {
+                        $cfg.chrome_policy | Add-Member -MemberType NoteProperty -Name $p.Name -Value $p.Value -Force
+                    }
+                }
+            }
+        }
         if ($null -eq $cfg.chrome_policy) {
             Write-ChromeLog "Bagian 'chrome_policy' tidak ditemukan di $ConfigPath" "ERROR"
             exit 1

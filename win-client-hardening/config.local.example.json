@@ -1,0 +1,36 @@
+{
+  "_keterangan": "Contoh file override lokal kantor. Salin menjadi 'config.local.json' (diabaikan oleh Git) atau edit langsung melalui GUI. Hanya tulis bagian yang ingin menimpa config.json default.",
+  "firewall": {
+    "custom_rules": [
+      {
+        "name": "Server File Ubuntu (SMB Outbound)",
+        "direction": "Outbound",
+        "protocol": "TCP",
+        "port": "445",
+        "remote_ip": "192.168.1.10",
+        "action": "Allow",
+        "enabled": true
+      },
+      {
+        "name": "Server Database Accurate",
+        "direction": "Outbound",
+        "protocol": "TCP",
+        "port": "3050",
+        "remote_ip": "192.168.1.10",
+        "action": "Allow",
+        "enabled": true
+      }
+    ]
+  },
+  "openssh_server": {
+    "port": 22,
+    "allow_password_auth": true,
+    "allowed_users": [
+      "ITAdmin"
+    ],
+    "allowed_sources": [
+      "LocalSubnet"
+    ],
+    "authorized_public_keys": []
+  }
+}

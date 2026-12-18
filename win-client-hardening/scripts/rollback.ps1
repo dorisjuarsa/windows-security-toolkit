@@ -154,11 +154,25 @@ function Invoke-HardeningRollback {
         return $false
     }
 
-    # Muat config.json bila tersedia (untuk daftar whitelist CFA & nama akun Operator)
+    # Muat config.json + override config.local.json bila tersedia (untuk daftar whitelist CFA & nama akun)
     $config = $null
     if ($ConfigFilePath -ne "" -and (Test-Path $ConfigFilePath)) {
         try {
-            $config = (Get-Content -Path $ConfigFilePath -Raw -Encoding UTF8) | ConvertFrom-Json
+            if (Get-Command Get-HardeningConfig -ErrorAction SilentlyContinue) {
+                $config = Get-HardeningConfig -Path $ConfigFilePath
+            } else {
+                $config = (Get-Content -Path $ConfigFilePath -Raw -Encoding UTF8) | ConvertFrom-Json
+                $localCfgPath = Join-Path (Split-Path -Parent $ConfigFilePath) "config.local.json"
+                if (Test-Path $localCfgPath) {
+                    $localRaw = Get-Content -Path $localCfgPath -Raw -Encoding UTF8
+                    if (-not [string]::IsNullOrWhiteSpace($localRaw)) {
+                        $localObj = $localRaw | ConvertFrom-Json
+                        foreach ($p in $localObj.PSObject.Properties) {
+                            $config | Add-Member -MemberType NoteProperty -Name $p.Name -Value $p.Value -Force
+                        }
+                    }
+                }
+            }
         } catch {
             Write-RollbackLog "Config tidak dapat dibaca, rollback tetap dilanjutkan dengan nilai default." "WARN" $Callback
         }

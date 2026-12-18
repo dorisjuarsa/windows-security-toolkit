@@ -515,6 +515,23 @@ if ($MyInvocation.InvocationName -ne '.') {
         }
         $rawJson = Get-Content -Path $ConfigPath -Raw -Encoding UTF8
         $cfg = $rawJson | ConvertFrom-Json
+        $localCfgPath = Join-Path (Split-Path -Parent $ConfigPath) "config.local.json"
+        if (Test-Path $localCfgPath) {
+            $localRaw = Get-Content -Path $localCfgPath -Raw -Encoding UTF8
+            if (-not [string]::IsNullOrWhiteSpace($localRaw)) {
+                $localObj = $localRaw | ConvertFrom-Json
+                if ($null -ne $localObj.openssh_server) {
+                    foreach ($p in $localObj.openssh_server.PSObject.Properties) {
+                        $cfg.openssh_server | Add-Member -MemberType NoteProperty -Name $p.Name -Value $p.Value -Force
+                    }
+                }
+                if ($null -ne $localObj.admin_account) {
+                    foreach ($p in $localObj.admin_account.PSObject.Properties) {
+                        $cfg.admin_account | Add-Member -MemberType NoteProperty -Name $p.Name -Value $p.Value -Force
+                    }
+                }
+            }
+        }
         if ($null -eq $cfg.openssh_server) {
             Write-SshLog "Bagian 'openssh_server' tidak ditemukan di $ConfigPath" "ERROR"
             exit 1

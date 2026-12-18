@@ -15,10 +15,11 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$guiScriptDir         = $PSScriptRoot
-$script:GuiToolkitRoot = Split-Path -Parent $guiScriptDir
-$script:GuiConfigPath  = Join-Path $script:GuiToolkitRoot "config.json"
-$script:GuiLogsDir     = Join-Path $script:GuiToolkitRoot "logs"
+$guiScriptDir              = $PSScriptRoot
+$script:GuiToolkitRoot     = Split-Path -Parent $guiScriptDir
+$script:GuiConfigPath      = Join-Path $script:GuiToolkitRoot "config.json"
+$script:GuiLocalConfigPath = Join-Path $script:GuiToolkitRoot "config.local.json"
+$script:GuiLogsDir         = Join-Path $script:GuiToolkitRoot "logs"
 
 if (-not (Test-Path $script:GuiLogsDir)) {
     New-Item -Path $script:GuiLogsDir -ItemType Directory -Force | Out-Null
@@ -166,10 +167,12 @@ $lblStatFirewall = New-StatusLabel -X 14  -Y 56 -Title "Windows Firewall:"
 $lblStatCfa      = New-StatusLabel -X 310 -Y 56 -Title "Defender CFA:"
 $lblStatOperator = New-StatusLabel -X 605 -Y 56 -Title "Akun Kantor:"
 $lblStatSsh      = New-StatusLabel -X 14  -Y 84 -Title "OpenSSH Server:"
-$lblStatSsh.Size = New-Object System.Drawing.Size(260, 20)
+$lblStatSsh.Size = New-Object System.Drawing.Size(170, 20)
+$lblStatConfig      = New-StatusLabel -X 310 -Y 84 -Title "Mode Config:"
+$lblStatConfig.Size = New-Object System.Drawing.Size(280, 20)
 
 # ==============================================================================
-# TAB CONTROL UTAMA (4 TAB)
+# TAB CONTROL UTAMA (5 TAB)
 # ==============================================================================
 $tabs = New-Object System.Windows.Forms.TabControl
 $tabs.Location = New-Object System.Drawing.Point(16, 208)
@@ -179,16 +182,19 @@ $form.Controls.Add($tabs)
 
 $tabMain   = New-Object System.Windows.Forms.TabPage("Hardening Utama")
 $tabUsbChr = New-Object System.Windows.Forms.TabPage("Kontrol USB & Chrome")
+$tabNet    = New-Object System.Windows.Forms.TabPage("Firewall & OpenSSH")
 $tabApps   = New-Object System.Windows.Forms.TabPage("Whitelist Aplikasi")
 $tabLogs   = New-Object System.Windows.Forms.TabPage("Log Eksekusi")
 
 $tabMain.BackColor   = $colorCardBg
 $tabUsbChr.BackColor = $colorCardBg
+$tabNet.BackColor    = $colorCardBg
 $tabApps.BackColor   = $colorCardBg
 $tabLogs.BackColor   = $colorCardBg
 
 $tabs.TabPages.Add($tabMain)
 $tabs.TabPages.Add($tabUsbChr)
+$tabs.TabPages.Add($tabNet)
 $tabs.TabPages.Add($tabApps)
 $tabs.TabPages.Add($tabLogs)
 
@@ -206,6 +212,7 @@ function New-ModuleCheckbox {
     param([int]$X, [int]$Y, [string]$Text, [bool]$Checked)
     $cb = New-Object System.Windows.Forms.CheckBox
     $cb.Text = $Text
+    $cb.UseMnemonic = $false
     $cb.Font = $fontNormal
     $cb.Checked = $Checked
     $cb.Location = New-Object System.Drawing.Point($X, $Y)
@@ -248,6 +255,7 @@ $grpModules.Controls.Add($cmbChromeModeMain)
 # Checkbox Mode Simulasi (Dry-Run)
 $chkDryRun = New-Object System.Windows.Forms.CheckBox
 $chkDryRun.Text = "Mode Simulasi (Dry-Run) - Uji coba aman tanpa mengubah Registry / sistem"
+$chkDryRun.UseMnemonic = $false
 $chkDryRun.Font = $fontBold
 $chkDryRun.ForeColor = [System.Drawing.Color]::FromArgb(3, 105, 161)
 $chkDryRun.Location = New-Object System.Drawing.Point(18, 342)
@@ -387,12 +395,12 @@ $txtChromeBlock.Size = New-Object System.Drawing.Size(400, 180)
 $grpChromeQuick.Controls.Add($txtChromeBlock)
 
 $btnSaveChrome = New-Object System.Windows.Forms.Button
-$btnSaveChrome.Text = "Simpan ke config.json"
+$btnSaveChrome.Text = "Simpan ke config.local.json"
 $btnSaveChrome.BackColor = $colorSecondary
 $btnSaveChrome.ForeColor = [System.Drawing.Color]::White
 $btnSaveChrome.FlatStyle = "Flat"
 $btnSaveChrome.Location = New-Object System.Drawing.Point(18, 242)
-$btnSaveChrome.Size = New-Object System.Drawing.Size(200, 36)
+$btnSaveChrome.Size = New-Object System.Drawing.Size(210, 36)
 $grpChromeQuick.Controls.Add($btnSaveChrome)
 
 $btnApplyChrome = New-Object System.Windows.Forms.Button
@@ -400,8 +408,8 @@ $btnApplyChrome.Text = "Terapkan Kebijakan Chrome"
 $btnApplyChrome.BackColor = $colorPrimary
 $btnApplyChrome.ForeColor = [System.Drawing.Color]::White
 $btnApplyChrome.FlatStyle = "Flat"
-$btnApplyChrome.Location = New-Object System.Drawing.Point(234, 242)
-$btnApplyChrome.Size = New-Object System.Drawing.Size(220, 36)
+$btnApplyChrome.Location = New-Object System.Drawing.Point(242, 242)
+$btnApplyChrome.Size = New-Object System.Drawing.Size(215, 36)
 $grpChromeQuick.Controls.Add($btnApplyChrome)
 
 $btnRevertChrome = New-Object System.Windows.Forms.Button
@@ -412,6 +420,210 @@ $btnRevertChrome.FlatStyle = "Flat"
 $btnRevertChrome.Location = New-Object System.Drawing.Point(470, 242)
 $btnRevertChrome.Size = New-Object System.Drawing.Size(210, 36)
 $grpChromeQuick.Controls.Add($btnRevertChrome)
+
+# ==============================================================================
+# TAB 3: FIREWALL CUSTOM IP/PORT WHITELIST & OPENSSH (DUAL JSON READ-WRITE)
+# ==============================================================================
+$grpCustomFw = New-Object System.Windows.Forms.GroupBox
+$grpCustomFw.Text = "Custom IP & Port Whitelist Firewall (Disimpan ke config.local.json)"
+$grpCustomFw.Font = $fontBold
+$grpCustomFw.Location = New-Object System.Drawing.Point(14, 10)
+$grpCustomFw.Size = New-Object System.Drawing.Size(856, 230)
+$tabNet.Controls.Add($grpCustomFw)
+
+$lvFwRules = New-Object System.Windows.Forms.ListView
+$lvFwRules.View = "Details"
+$lvFwRules.FullRowSelect = $true
+$lvFwRules.GridLines = $true
+$lvFwRules.Font = $fontNormal
+$lvFwRules.Location = New-Object System.Drawing.Point(12, 22)
+$lvFwRules.Size = New-Object System.Drawing.Size(832, 122)
+$lvFwRules.Columns.Add("Nama Aturan", 215) | Out-Null
+$lvFwRules.Columns.Add("Arah", 85) | Out-Null
+$lvFwRules.Columns.Add("Protokol", 70) | Out-Null
+$lvFwRules.Columns.Add("Port", 100) | Out-Null
+$lvFwRules.Columns.Add("IP / Subnet", 230) | Out-Null
+$lvFwRules.Columns.Add("Aksi", 70) | Out-Null
+$grpCustomFw.Controls.Add($lvFwRules)
+
+function New-SmallLabel {
+    param($Parent, [int]$X, [int]$Y, [int]$W, [string]$Text)
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = $Text
+    $l.UseMnemonic = $false
+    $l.Font = $fontNormal
+    $l.ForeColor = [System.Drawing.Color]::DimGray
+    $l.Location = New-Object System.Drawing.Point($X, $Y)
+    $l.Size = New-Object System.Drawing.Size($W, 16)
+    $Parent.Controls.Add($l)
+    return $l
+}
+
+New-SmallLabel $grpCustomFw 12  150 165 "Nama Aturan:" | Out-Null
+New-SmallLabel $grpCustomFw 184 150 84  "Arah:" | Out-Null
+New-SmallLabel $grpCustomFw 274 150 68  "Protokol:" | Out-Null
+New-SmallLabel $grpCustomFw 348 150 92  "Port:" | Out-Null
+New-SmallLabel $grpCustomFw 446 150 162 "IP / Subnet:" | Out-Null
+New-SmallLabel $grpCustomFw 614 150 68  "Aksi:" | Out-Null
+
+$txtFwName = New-Object System.Windows.Forms.TextBox
+$txtFwName.Font = $fontNormal
+$txtFwName.Location = New-Object System.Drawing.Point(12, 168)
+$txtFwName.Size = New-Object System.Drawing.Size(166, 24)
+$grpCustomFw.Controls.Add($txtFwName)
+
+$cmbFwDir = New-Object System.Windows.Forms.ComboBox
+$cmbFwDir.DropDownStyle = "DropDownList"
+$cmbFwDir.Font = $fontNormal
+$cmbFwDir.Location = New-Object System.Drawing.Point(184, 168)
+$cmbFwDir.Size = New-Object System.Drawing.Size(84, 24)
+$cmbFwDir.Items.AddRange(@("Outbound", "Inbound"))
+$cmbFwDir.SelectedIndex = 0
+$grpCustomFw.Controls.Add($cmbFwDir)
+
+$cmbFwProto = New-Object System.Windows.Forms.ComboBox
+$cmbFwProto.DropDownStyle = "DropDownList"
+$cmbFwProto.Font = $fontNormal
+$cmbFwProto.Location = New-Object System.Drawing.Point(274, 168)
+$cmbFwProto.Size = New-Object System.Drawing.Size(68, 24)
+$cmbFwProto.Items.AddRange(@("TCP", "UDP", "Any"))
+$cmbFwProto.SelectedIndex = 0
+$grpCustomFw.Controls.Add($cmbFwProto)
+
+$txtFwPort = New-Object System.Windows.Forms.TextBox
+$txtFwPort.Font = $fontNormal
+$txtFwPort.Text = "445"
+$txtFwPort.Location = New-Object System.Drawing.Point(348, 168)
+$txtFwPort.Size = New-Object System.Drawing.Size(92, 24)
+$grpCustomFw.Controls.Add($txtFwPort)
+
+$txtFwIp = New-Object System.Windows.Forms.TextBox
+$txtFwIp.Font = $fontNormal
+$txtFwIp.Text = "LocalSubnet"
+$txtFwIp.Location = New-Object System.Drawing.Point(446, 168)
+$txtFwIp.Size = New-Object System.Drawing.Size(162, 24)
+$grpCustomFw.Controls.Add($txtFwIp)
+
+$cmbFwAction = New-Object System.Windows.Forms.ComboBox
+$cmbFwAction.DropDownStyle = "DropDownList"
+$cmbFwAction.Font = $fontNormal
+$cmbFwAction.Location = New-Object System.Drawing.Point(614, 168)
+$cmbFwAction.Size = New-Object System.Drawing.Size(68, 24)
+$cmbFwAction.Items.AddRange(@("Allow", "Block"))
+$cmbFwAction.SelectedIndex = 0
+$grpCustomFw.Controls.Add($cmbFwAction)
+
+$btnAddFwRule = New-Object System.Windows.Forms.Button
+$btnAddFwRule.Text = "+ Tambah"
+$btnAddFwRule.Font = $fontNormal
+$btnAddFwRule.BackColor = $colorPrimary
+$btnAddFwRule.ForeColor = [System.Drawing.Color]::White
+$btnAddFwRule.FlatStyle = "Flat"
+$btnAddFwRule.Location = New-Object System.Drawing.Point(688, 166)
+$btnAddFwRule.Size = New-Object System.Drawing.Size(78, 26)
+$grpCustomFw.Controls.Add($btnAddFwRule)
+
+$btnDelFwRule = New-Object System.Windows.Forms.Button
+$btnDelFwRule.Text = "Hapus"
+$btnDelFwRule.Font = $fontNormal
+$btnDelFwRule.BackColor = $colorDanger
+$btnDelFwRule.ForeColor = [System.Drawing.Color]::White
+$btnDelFwRule.FlatStyle = "Flat"
+$btnDelFwRule.Location = New-Object System.Drawing.Point(772, 166)
+$btnDelFwRule.Size = New-Object System.Drawing.Size(72, 26)
+$grpCustomFw.Controls.Add($btnDelFwRule)
+
+$lblFwHint = New-Object System.Windows.Forms.Label
+$lblFwHint.Text = "Tips: Isi 1 IP (192.168.1.10), subnet (192.168.1.0/24), daftar koma, LocalSubnet, atau Any. Port boleh koma (80,443) atau Any."
+$lblFwHint.Font = $fontNormal
+$lblFwHint.ForeColor = [System.Drawing.Color]::DimGray
+$lblFwHint.Location = New-Object System.Drawing.Point(12, 200)
+$lblFwHint.Size = New-Object System.Drawing.Size(830, 20)
+$grpCustomFw.Controls.Add($lblFwHint)
+
+# GroupBox OpenSSH Editor
+$grpSshEditor = New-Object System.Windows.Forms.GroupBox
+$grpSshEditor.Text = "Pengaturan OpenSSH Server (Remote Admin IT)"
+$grpSshEditor.Font = $fontBold
+$grpSshEditor.Location = New-Object System.Drawing.Point(14, 246)
+$grpSshEditor.Size = New-Object System.Drawing.Size(856, 174)
+$tabNet.Controls.Add($grpSshEditor)
+
+New-SmallLabel $grpSshEditor 14  22 70  "Port SSH:" | Out-Null
+$txtSshPort = New-Object System.Windows.Forms.TextBox
+$txtSshPort.Font = $fontNormal
+$txtSshPort.Location = New-Object System.Drawing.Point(14, 40)
+$txtSshPort.Size = New-Object System.Drawing.Size(80, 24)
+$grpSshEditor.Controls.Add($txtSshPort)
+
+New-SmallLabel $grpSshEditor 108 22 280 "Allowed Users (pisah koma, misal ITAdmin):" | Out-Null
+$txtSshUsers = New-Object System.Windows.Forms.TextBox
+$txtSshUsers.Font = $fontNormal
+$txtSshUsers.Location = New-Object System.Drawing.Point(108, 40)
+$txtSshUsers.Size = New-Object System.Drawing.Size(282, 24)
+$grpSshEditor.Controls.Add($txtSshUsers)
+
+New-SmallLabel $grpSshEditor 14  72 376 "Allowed IP / Subnet Firewall SSH (pisah koma, misal LocalSubnet / 192.168.1.10):" | Out-Null
+$txtSshSources = New-Object System.Windows.Forms.TextBox
+$txtSshSources.Font = $fontNormal
+$txtSshSources.Location = New-Object System.Drawing.Point(14, 90)
+$txtSshSources.Size = New-Object System.Drawing.Size(376, 24)
+$grpSshEditor.Controls.Add($txtSshSources)
+
+$chkSshPwAuth = New-Object System.Windows.Forms.CheckBox
+$chkSshPwAuth.Text = "Izinkan Login Password (matikan jika sudah pakai SSH Key)"
+$chkSshPwAuth.UseMnemonic = $false
+$chkSshPwAuth.Font = $fontNormal
+$chkSshPwAuth.Location = New-Object System.Drawing.Point(14, 122)
+$chkSshPwAuth.Size = New-Object System.Drawing.Size(380, 22)
+$grpSshEditor.Controls.Add($chkSshPwAuth)
+
+$lblSshHint = New-Object System.Windows.Forms.Label
+$lblSshHint.Text = "Akun Operator otomatis diblokir jika tidak masuk Allowed Users."
+$lblSshHint.Font = $fontNormal
+$lblSshHint.ForeColor = [System.Drawing.Color]::DimGray
+$lblSshHint.Location = New-Object System.Drawing.Point(14, 146)
+$lblSshHint.Size = New-Object System.Drawing.Size(380, 20)
+$grpSshEditor.Controls.Add($lblSshHint)
+
+New-SmallLabel $grpSshEditor 410 22 430 "SSH Public Keys (1 key per baris, opsional untuk login tanpa password):" | Out-Null
+$txtSshKeys = New-Object System.Windows.Forms.TextBox
+$txtSshKeys.Multiline = $true
+$txtSshKeys.ScrollBars = "Vertical"
+$txtSshKeys.Font = $fontMono
+$txtSshKeys.Location = New-Object System.Drawing.Point(410, 40)
+$txtSshKeys.Size = New-Object System.Drawing.Size(432, 120)
+$grpSshEditor.Controls.Add($txtSshKeys)
+
+$btnSaveNetLocal = New-Object System.Windows.Forms.Button
+$btnSaveNetLocal.Text = "Simpan ke config.local.json"
+$btnSaveNetLocal.Font = $fontNormal
+$btnSaveNetLocal.BackColor = $colorSecondary
+$btnSaveNetLocal.ForeColor = [System.Drawing.Color]::White
+$btnSaveNetLocal.FlatStyle = "Flat"
+$btnSaveNetLocal.Location = New-Object System.Drawing.Point(14, 428)
+$btnSaveNetLocal.Size = New-Object System.Drawing.Size(215, 36)
+$tabNet.Controls.Add($btnSaveNetLocal)
+
+$btnApplyFwSsh = New-Object System.Windows.Forms.Button
+$btnApplyFwSsh.Text = "Terapkan Firewall & SSH"
+$btnApplyFwSsh.Font = $fontBold
+$btnApplyFwSsh.BackColor = $colorPrimary
+$btnApplyFwSsh.ForeColor = [System.Drawing.Color]::White
+$btnApplyFwSsh.FlatStyle = "Flat"
+$btnApplyFwSsh.Location = New-Object System.Drawing.Point(242, 428)
+$btnApplyFwSsh.Size = New-Object System.Drawing.Size(220, 36)
+$tabNet.Controls.Add($btnApplyFwSsh)
+
+$btnDisableSsh = New-Object System.Windows.Forms.Button
+$btnDisableSsh.Text = "Nonaktifkan OpenSSH"
+$btnDisableSsh.Font = $fontNormal
+$btnDisableSsh.BackColor = $colorDanger
+$btnDisableSsh.ForeColor = [System.Drawing.Color]::White
+$btnDisableSsh.FlatStyle = "Flat"
+$btnDisableSsh.Location = New-Object System.Drawing.Point(476, 428)
+$btnDisableSsh.Size = New-Object System.Drawing.Size(185, 36)
+$tabNet.Controls.Add($btnDisableSsh)
 
 # ==============================================================================
 # TAB 3: WHITELIST APLIKASI (ACCURATE, OFFICE 2021, ANYDESK)
@@ -428,22 +640,31 @@ $lvApps.Columns.Add("Path Executable", 400) | Out-Null
 $lvApps.Columns.Add("Status di PC", 120) | Out-Null
 $tabApps.Controls.Add($lvApps)
 
+$btnEditLocalConfig = New-Object System.Windows.Forms.Button
+$btnEditLocalConfig.Text = "Buka config.local.json"
+$btnEditLocalConfig.BackColor = $colorPrimary
+$btnEditLocalConfig.ForeColor = [System.Drawing.Color]::White
+$btnEditLocalConfig.FlatStyle = "Flat"
+$btnEditLocalConfig.Location = New-Object System.Drawing.Point(14, 380)
+$btnEditLocalConfig.Size = New-Object System.Drawing.Size(195, 36)
+$tabApps.Controls.Add($btnEditLocalConfig)
+
 $btnEditConfig = New-Object System.Windows.Forms.Button
-$btnEditConfig.Text = "Buka config.json di Notepad"
+$btnEditConfig.Text = "Buka config.json (Default)"
 $btnEditConfig.BackColor = $colorSecondary
 $btnEditConfig.ForeColor = [System.Drawing.Color]::White
 $btnEditConfig.FlatStyle = "Flat"
-$btnEditConfig.Location = New-Object System.Drawing.Point(14, 380)
-$btnEditConfig.Size = New-Object System.Drawing.Size(220, 36)
+$btnEditConfig.Location = New-Object System.Drawing.Point(222, 380)
+$btnEditConfig.Size = New-Object System.Drawing.Size(205, 36)
 $tabApps.Controls.Add($btnEditConfig)
 
 $btnReloadConfig = New-Object System.Windows.Forms.Button
-$btnReloadConfig.Text = "Muat Ulang config.json"
-$btnReloadConfig.BackColor = $colorPrimary
+$btnReloadConfig.Text = "Muat Ulang Konfigurasi"
+$btnReloadConfig.BackColor = $colorSecondary
 $btnReloadConfig.ForeColor = [System.Drawing.Color]::White
 $btnReloadConfig.FlatStyle = "Flat"
-$btnReloadConfig.Location = New-Object System.Drawing.Point(250, 380)
-$btnReloadConfig.Size = New-Object System.Drawing.Size(200, 36)
+$btnReloadConfig.Location = New-Object System.Drawing.Point(440, 380)
+$btnReloadConfig.Size = New-Object System.Drawing.Size(195, 36)
 $tabApps.Controls.Add($btnReloadConfig)
 
 # ==============================================================================
@@ -524,6 +745,31 @@ function Populate-GuiFromConfig {
     }
     if ($null -ne $script:Config.chrome_policy.url_blocklist) {
         $txtChromeBlock.Text = ($script:Config.chrome_policy.url_blocklist -join "`r`n")
+    }
+
+    # Isi ListView Custom Firewall Rules
+    $lvFwRules.Items.Clear()
+    if ($null -ne $script:Config.firewall -and $null -ne $script:Config.firewall.custom_rules) {
+        foreach ($cr in @($script:Config.firewall.custom_rules)) {
+            if ($null -eq $cr) { continue }
+            $it = New-Object System.Windows.Forms.ListViewItem([string]$cr.name)
+            $it.SubItems.Add([string]$cr.direction) | Out-Null
+            $it.SubItems.Add([string]$cr.protocol) | Out-Null
+            $it.SubItems.Add([string]$cr.port) | Out-Null
+            $it.SubItems.Add([string]$cr.remote_ip) | Out-Null
+            $it.SubItems.Add([string]$cr.action) | Out-Null
+            $lvFwRules.Items.Add($it) | Out-Null
+        }
+    }
+
+    # Isi editor OpenSSH Server
+    if ($null -ne $script:Config.openssh_server) {
+        $sshCfg = $script:Config.openssh_server
+        $txtSshPort.Text = if ($null -ne $sshCfg.port) { [string]$sshCfg.port } else { "22" }
+        $txtSshUsers.Text = if ($null -ne $sshCfg.allowed_users) { (@($sshCfg.allowed_users) -join ", ") } else { "ITAdmin" }
+        $txtSshSources.Text = if ($null -ne $sshCfg.allowed_sources) { (@($sshCfg.allowed_sources) -join ", ") } else { "LocalSubnet" }
+        $chkSshPwAuth.Checked = if ($null -ne $sshCfg.allow_password_auth) { [bool]$sshCfg.allow_password_auth } else { $true }
+        $txtSshKeys.Text = if ($null -ne $sshCfg.authorized_public_keys) { (@($sshCfg.authorized_public_keys) -join "`r`n") } else { "" }
     }
 
     # Isi ListView whitelist aplikasi
@@ -659,6 +905,15 @@ function Update-DashboardStatus {
     } catch {
         $lblStatSsh.Text = "Tidak Terbaca"
         $lblStatSsh.ForeColor = [System.Drawing.Color]::DimGray
+    }
+
+    # 8. Mode Dual JSON
+    if (Test-Path $script:GuiLocalConfigPath) {
+        $lblStatConfig.Text = "Dual JSON (config.local.json Aktif)"
+        $lblStatConfig.ForeColor = [System.Drawing.Color]::DarkGreen
+    } else {
+        $lblStatConfig.Text = "Default (config.json)"
+        $lblStatConfig.ForeColor = [System.Drawing.Color]::DimGray
     }
 }
 
@@ -836,6 +1091,11 @@ function Set-ButtonsEnabled {
     $btnApplyChrome.Enabled  = $Enabled
     $btnRevertChrome.Enabled = $Enabled
     $btnSaveChrome.Enabled   = $Enabled
+    $btnAddFwRule.Enabled    = $Enabled
+    $btnDelFwRule.Enabled    = $Enabled
+    $btnSaveNetLocal.Enabled = $Enabled
+    $btnApplyFwSsh.Enabled   = $Enabled
+    $btnDisableSsh.Enabled   = $Enabled
     [System.Windows.Forms.Application]::DoEvents()
 }
 
@@ -859,6 +1119,23 @@ $btnClearLog.Add_Click({
     $rtbLog.Clear()
 })
 
+$btnEditLocalConfig.Add_Click({
+    if (-not (Test-Path $script:GuiLocalConfigPath)) {
+        $examplePath = Join-Path $script:GuiToolkitRoot "config.local.example.json"
+        if (Test-Path $examplePath) {
+            Copy-Item -Path $examplePath -Destination $script:GuiLocalConfigPath -Force
+        } else {
+            $initObj = [PSCustomObject]@{
+                _keterangan = "Override konfigurasi lokal kantor (diabaikan oleh Git)."
+            }
+            $jsonInit = $initObj | ConvertTo-Json -Depth 5
+            [System.IO.File]::WriteAllText($script:GuiLocalConfigPath, $jsonInit + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        }
+        Update-DashboardStatus
+    }
+    Start-Process notepad.exe $script:GuiLocalConfigPath
+})
+
 $btnEditConfig.Add_Click({
     if (Test-Path $script:GuiConfigPath) {
         Start-Process notepad.exe $script:GuiConfigPath
@@ -869,7 +1146,7 @@ $btnReloadConfig.Add_Click({
     if (Load-GuiConfig) {
         Populate-GuiFromConfig
         Update-DashboardStatus
-        [System.Windows.Forms.MessageBox]::Show("Konfigurasi config.json berhasil dimuat ulang.", "Informasi", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Konfigurasi (config.json + config.local.json) berhasil dimuat ulang.", "Informasi", "OK", "Information") | Out-Null
     }
 })
 
@@ -1005,7 +1282,7 @@ $btnUsbDisable.Add_Click({  & $runQuickUsb "Disable" })
 $btnUsbReadOnly.Add_Click({ & $runQuickUsb "ReadOnly" })
 $btnUsbEnable.Add_Click({   & $runQuickUsb "Enable" })
 
-# Simpan daftar URL Chrome ke config.json
+# Simpan daftar URL Chrome ke config.local.json (Dual JSON - aman untuk Git)
 $btnSaveChrome.Add_Click({
     try {
         $allowLines = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
@@ -1015,12 +1292,143 @@ $btnSaveChrome.Add_Click({
         $script:Config.chrome_policy.url_blocklist = $blockLines
         $script:Config.chrome_policy.mode          = $cmbChromeModeMain.SelectedItem.ToString()
 
-        $jsonOut = $script:Config | ConvertTo-Json -Depth 10
-        [System.IO.File]::WriteAllText($script:GuiConfigPath, $jsonOut + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        $partial = [PSCustomObject]@{
+            chrome_policy = [PSCustomObject]@{
+                mode          = $script:Config.chrome_policy.mode
+                url_allowlist = @($allowLines)
+                url_blocklist = @($blockLines)
+            }
+        }
+        $savedPath = Save-LocalConfigOverride -BaseConfigPath $script:GuiConfigPath -PartialOverride $partial
+        Update-DashboardStatus
 
-        [System.Windows.Forms.MessageBox]::Show("Daftar URL Chrome berhasil disimpan ke config.json.", "Tersimpan", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Pengaturan Chrome berhasil disimpan ke:`r`n$savedPath`r`n`r`nFile config.json default tetap bersih untuk Git.", "Tersimpan (Dual JSON)", "OK", "Information") | Out-Null
     } catch {
-        [System.Windows.Forms.MessageBox]::Show("Gagal menyimpan config.json: $($_.Exception.Message)", "Error", "OK", "Error") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Gagal menyimpan config.local.json: $($_.Exception.Message)", "Error", "OK", "Error") | Out-Null
+    }
+})
+
+# Fungsi bantu baca editor Firewall & OpenSSH dari Tab 3 ke objek $script:Config
+function Sync-NetTabToConfig {
+    $rules = @()
+    foreach ($it in $lvFwRules.Items) {
+        $rules += [PSCustomObject]@{
+            name      = $it.SubItems[0].Text
+            direction = $it.SubItems[1].Text
+            protocol  = $it.SubItems[2].Text
+            port      = $it.SubItems[3].Text
+            remote_ip = $it.SubItems[4].Text
+            action    = $it.SubItems[5].Text
+            enabled   = $true
+        }
+    }
+    $script:Config.firewall | Add-Member -MemberType NoteProperty -Name "custom_rules" -Value @($rules) -Force
+
+    $sshPortNum = 22
+    $parsedPort = 0
+    if ([int]::TryParse($txtSshPort.Text.Trim(), [ref]$parsedPort) -and $parsedPort -ge 1 -and $parsedPort -le 65535) {
+        $sshPortNum = $parsedPort
+    }
+    $sshUsers = @($txtSshUsers.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    if ($sshUsers.Count -eq 0) { $sshUsers = @("ITAdmin") }
+
+    $sshSources = @($txtSshSources.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    if ($sshSources.Count -eq 0) { $sshSources = @("LocalSubnet") }
+
+    $sshKeys = @($txtSshKeys.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" -and $_ -notmatch "^#" })
+
+    $sshObj = [PSCustomObject]@{
+        port                     = $sshPortNum
+        default_shell_powershell = $true
+        allow_password_auth      = [bool]$chkSshPwAuth.Checked
+        allowed_users            = @($sshUsers)
+        allowed_sources          = @($sshSources)
+        authorized_public_keys   = @($sshKeys)
+    }
+    $script:Config | Add-Member -MemberType NoteProperty -Name "openssh_server" -Value $sshObj -Force
+
+    return [PSCustomObject]@{
+        firewall = [PSCustomObject]@{
+            custom_rules = @($rules)
+        }
+        openssh_server = $sshObj
+    }
+}
+
+# Tambah aturan Custom Firewall ke ListView
+$btnAddFwRule.Add_Click({
+    $rName = $txtFwName.Text.Trim()
+    if ($rName -eq "") {
+        [System.Windows.Forms.MessageBox]::Show("Masukkan Nama Aturan terlebih dahulu (misal: Server Ubuntu SMB).", "Validasi", "OK", "Warning") | Out-Null
+        return
+    }
+    $rPort = $txtFwPort.Text.Trim()
+    if ($rPort -eq "") { $rPort = "Any" }
+    $rIp = $txtFwIp.Text.Trim()
+    if ($rIp -eq "") { $rIp = "Any" }
+
+    $it = New-Object System.Windows.Forms.ListViewItem($rName)
+    $it.SubItems.Add($cmbFwDir.SelectedItem.ToString()) | Out-Null
+    $it.SubItems.Add($cmbFwProto.SelectedItem.ToString()) | Out-Null
+    $it.SubItems.Add($rPort) | Out-Null
+    $it.SubItems.Add($rIp) | Out-Null
+    $it.SubItems.Add($cmbFwAction.SelectedItem.ToString()) | Out-Null
+    $lvFwRules.Items.Add($it) | Out-Null
+
+    $txtFwName.Text = ""
+})
+
+# Hapus aturan Custom Firewall terpilih
+$btnDelFwRule.Add_Click({
+    if ($lvFwRules.SelectedItems.Count -eq 0) {
+        [System.Windows.Forms.MessageBox]::Show("Pilih satu aturan pada daftar terlebih dahulu untuk dihapus.", "Informasi", "OK", "Information") | Out-Null
+        return
+    }
+    foreach ($sel in @($lvFwRules.SelectedItems)) {
+        $lvFwRules.Items.Remove($sel)
+    }
+})
+
+# Simpan Custom Firewall & OpenSSH ke config.local.json
+$btnSaveNetLocal.Add_Click({
+    try {
+        $partial = Sync-NetTabToConfig
+        $savedPath = Save-LocalConfigOverride -BaseConfigPath $script:GuiConfigPath -PartialOverride $partial
+        Update-DashboardStatus
+        [System.Windows.Forms.MessageBox]::Show("Aturan IP/Port Firewall & OpenSSH berhasil disimpan ke:`r`n$savedPath`r`n`r`nAman untuk git pull karena config.local.json diabaikan oleh Git.", "Tersimpan (Dual JSON)", "OK", "Information") | Out-Null
+    } catch {
+        [System.Windows.Forms.MessageBox]::Show("Gagal menyimpan config.local.json: $($_.Exception.Message)", "Error", "OK", "Error") | Out-Null
+    }
+})
+
+# Terapkan Firewall & OpenSSH saja langsung dari Tab 3
+$btnApplyFwSsh.Add_Click({
+    $tabs.SelectedTab = $tabLogs
+    Set-ButtonsEnabled $false
+    try {
+        $null = Sync-NetTabToConfig
+        $isDry = $chkDryRun.Checked
+        Invoke-FirewallHardening -Config $script:Config -DryRun:$isDry -Callback $script:GuiLogCallback
+        $fallbackAdm = "ITAdmin"
+        if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
+            $fallbackAdm = $script:Config.admin_account.username
+        }
+        Set-SshServerPolicy -SshConfig $script:Config.openssh_server -FallbackAdminUser $fallbackAdm -DryRun:$isDry -LogCallback $script:GuiLogCallback | Out-Null
+        Update-DashboardStatus
+    } finally {
+        Set-ButtonsEnabled $true
+    }
+})
+
+# Nonaktifkan OpenSSH saja dari Tab 3
+$btnDisableSsh.Add_Click({
+    $tabs.SelectedTab = $tabLogs
+    Set-ButtonsEnabled $false
+    try {
+        Disable-SshServerPolicy -DryRun:$chkDryRun.Checked -LogCallback $script:GuiLogCallback | Out-Null
+        Update-DashboardStatus
+    } finally {
+        Set-ButtonsEnabled $true
     }
 })
 

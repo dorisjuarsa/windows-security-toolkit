@@ -225,15 +225,94 @@ function Get-SystemEnvironmentInfo {
 }
 
 # ==============================================================================
-# FUNGSI BANTU BACA CONFIG.JSON
+# FUNGSI BANTU DUAL JSON (CONFIG.JSON + OVERRIDE CONFIG.LOCAL.JSON)
 # ==============================================================================
+function Get-LocalConfigPath {
+    param([string]$BaseConfigPath)
+    $dir = Split-Path -Parent $BaseConfigPath
+    return (Join-Path $dir "config.local.json")
+}
+
+function Merge-ConfigObjects {
+    <#
+    .SYNOPSIS
+        Menggabungkan objek konfigurasi lokal (config.local.json) menimpa config.json secara rekursif.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [PSObject]$Base,
+
+        [Parameter(Mandatory = $true)]
+        [PSObject]$Override
+    )
+
+    foreach ($prop in $Override.PSObject.Properties) {
+        $name  = $prop.Name
+        $ovVal = $prop.Value
+        $existingProp = $Base.PSObject.Properties[$name]
+
+        if ($null -ne $existingProp `
+            -and $null -ne $existingProp.Value `
+            -and $null -ne $ovVal `
+            -and ($existingProp.Value -is [System.Management.Automation.PSCustomObject]) `
+            -and ($ovVal -is [System.Management.Automation.PSCustomObject])) {
+            Merge-ConfigObjects -Base $existingProp.Value -Override $ovVal | Out-Null
+        } else {
+            $Base | Add-Member -MemberType NoteProperty -Name $name -Value $ovVal -Force
+        }
+    }
+    return $Base
+}
+
 function Get-HardeningConfig {
     param([string]$Path)
     if (-not (Test-Path $Path)) {
         throw "File konfigurasi tidak ditemukan: $Path"
     }
     $raw = Get-Content -Path $Path -Raw -Encoding UTF8
-    return ($raw | ConvertFrom-Json)
+    $baseCfg = $raw | ConvertFrom-Json
+
+    $localPath = Get-LocalConfigPath -BaseConfigPath $Path
+    if (Test-Path $localPath) {
+        $localRaw = Get-Content -Path $localPath -Raw -Encoding UTF8
+        if (-not [string]::IsNullOrWhiteSpace($localRaw)) {
+            $localCfg = $localRaw | ConvertFrom-Json
+            $baseCfg = Merge-ConfigObjects -Base $baseCfg -Override $localCfg
+        }
+    }
+    return $baseCfg
+}
+
+function Save-LocalConfigOverride {
+    <#
+    .SYNOPSIS
+        Menyimpan perubahan parsial (seperti URL Chrome, Custom Firewall, OpenSSH)
+        ke config.local.json agar config.json default repo Git tetap bersih.
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$BaseConfigPath,
+
+        [Parameter(Mandatory = $true)]
+        [PSObject]$PartialOverride
+    )
+
+    $localPath = Get-LocalConfigPath -BaseConfigPath $BaseConfigPath
+    $currentLocal = New-Object PSObject
+
+    if (Test-Path $localPath) {
+        $rawLocal = Get-Content -Path $localPath -Raw -Encoding UTF8
+        if (-not [string]::IsNullOrWhiteSpace($rawLocal)) {
+            $currentLocal = $rawLocal | ConvertFrom-Json
+        }
+    } else {
+        $currentLocal | Add-Member -MemberType NoteProperty -Name "_keterangan" -Value "Override konfigurasi lokal kantor (otomatis diabaikan Git). Nilai di sini menimpa config.json default." -Force
+    }
+
+    $merged = Merge-ConfigObjects -Base $currentLocal -Override $PartialOverride
+    $jsonOut = $merged | ConvertTo-Json -Depth 10
+    [System.IO.File]::WriteAllText($localPath, $jsonOut + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    return $localPath
 }
 
 # ==============================================================================
@@ -871,6 +950,12 @@ function Invoke-FirewallHardening {
     if ($DryRun) {
         Write-HardeningLog "[SIMULASI] Aktifkan Firewall Domain/Private/Public (Inbound=Block, Outbound=Allow)" "SIMULASI" $Callback
         Write-HardeningLog "[SIMULASI] Terapkan aturan grup '$script:FirewallGroup' untuk SMB 445, Accurate 3050, AnyDesk 7070, dan aplikasi whitelist." "SIMULASI" $Callback
+        if ($null -ne $fw.custom_rules) {
+            foreach ($cr in @($fw.custom_rules)) {
+                if ($null -eq $cr -or ($null -ne $cr.enabled -and $cr.enabled -eq $false)) { continue }
+                Write-HardeningLog "[SIMULASI] Custom Rule '$($cr.name)': $($cr.action) $($cr.direction) $($cr.protocol) Port=$($cr.port) IP=$($cr.remote_ip)" "SIMULASI" $Callback
+            }
+        }
         return
     }
 
@@ -931,6 +1016,82 @@ function Invoke-FirewallHardening {
             }
         }
         Write-HardeningLog "Aturan Firewall aplikasi selesai ($appRules program terinstal didaftarkan di grup '$script:FirewallGroup')." "OK" $Callback
+
+        # 7. Terapkan aturan IP & Port Whitelist Custom dari config.json / config.local.json
+        $customApplied = 0
+        if ($null -ne $fw.custom_rules) {
+            foreach ($cr in @($fw.custom_rules)) {
+                if ($null -eq $cr) { continue }
+                if ($null -ne $cr.enabled -and $cr.enabled -eq $false) { continue }
+
+                $rName = "Rule"
+                if ($null -ne $cr.name -and $cr.name.ToString().Trim() -ne "") { $rName = $cr.name.ToString().Trim() }
+
+                $rDir = "Outbound"
+                if ($null -ne $cr.direction -and $cr.direction.ToString().Trim() -match "^(Inbound|Outbound)$") {
+                    $rDir = $cr.direction.ToString().Trim()
+                }
+
+                $rProto = "TCP"
+                if ($null -ne $cr.protocol -and $cr.protocol.ToString().Trim() -match "^(TCP|UDP|Any)$") {
+                    $rProto = $cr.protocol.ToString().Trim()
+                }
+
+                $rAction = "Allow"
+                if ($null -ne $cr.action -and $cr.action.ToString().Trim() -match "^(Allow|Block)$") {
+                    $rAction = $cr.action.ToString().Trim()
+                }
+
+                $rPortRaw = "Any"
+                if ($null -ne $cr.port -and $cr.port.ToString().Trim() -ne "") {
+                    $rPortRaw = $cr.port.ToString().Trim()
+                }
+
+                $rIpRaw = "Any"
+                if ($null -ne $cr.remote_ip -and $cr.remote_ip.ToString().Trim() -ne "") {
+                    $rIpRaw = $cr.remote_ip.ToString().Trim()
+                }
+
+                $ruleParams = @{
+                    DisplayName = ("WCH - Custom: {0}" -f $rName)
+                    Group       = $script:FirewallGroup
+                    Direction   = $rDir
+                    Protocol    = $rProto
+                    Action      = $rAction
+                    Profile     = "Any"
+                    ErrorAction = "Stop"
+                }
+
+                if ($rIpRaw -ine "Any") {
+                    $ipList = @($rIpRaw -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+                    if ($ipList.Count -gt 0) {
+                        $ruleParams["RemoteAddress"] = $ipList
+                    }
+                }
+
+                if (($rProto -ieq "TCP" -or $rProto -ieq "UDP") -and $rPortRaw -ine "Any") {
+                    $portList = @($rPortRaw -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+                    if ($portList.Count -gt 0) {
+                        if ($rDir -ieq "Inbound") {
+                            $ruleParams["LocalPort"] = $portList
+                        } else {
+                            $ruleParams["RemotePort"] = $portList
+                        }
+                    }
+                }
+
+                try {
+                    New-NetFirewallRule @ruleParams | Out-Null
+                    $customApplied++
+                    Write-HardeningLog "Custom Firewall Rule '$rName' diterapkan ($rAction $rDir $rProto Port=$rPortRaw IP=$rIpRaw)." "OK" $Callback
+                } catch {
+                    Write-HardeningLog "Gagal menerapkan Custom Firewall Rule '$rName': $($_.Exception.Message)" "WARN" $Callback
+                }
+            }
+        }
+        if ($customApplied -gt 0) {
+            Write-HardeningLog "Total $customApplied Custom IP/Port Firewall Rule aktif di grup '$script:FirewallGroup'." "OK" $Callback
+        }
     } catch {
         Write-HardeningLog "Gagal menerapkan beberapa aturan Windows Firewall: $($_.Exception.Message)" "ERROR" $Callback
     }
@@ -956,6 +1117,12 @@ function Invoke-HardeningAll {
     Write-HardeningLog "Memulai Windows 10/11 Client Security Hardening Toolkit" "SECTION" $Callback
     Write-HardeningLog "File Log Audit : $logFile" "INFO" $Callback
     Write-HardeningLog "File Konfigurasi: $ConfigFilePath" "INFO" $Callback
+    $localCfgFile = Get-LocalConfigPath -BaseConfigPath $ConfigFilePath
+    if (Test-Path $localCfgFile) {
+        Write-HardeningLog "Override Lokal  : $localCfgFile (Dual JSON AKTIF - menimpa config.json)" "INFO" $Callback
+    } else {
+        Write-HardeningLog "Override Lokal  : Tidak ada (menggunakan nilai default config.json)" "INFO" $Callback
+    }
 
     if ($DryRun) {
         Write-HardeningLog "MODE SIMULASI (DRY-RUN) AKTIF - Tidak ada perubahan permanen yang ditulis ke sistem!" "SIMULASI" $Callback

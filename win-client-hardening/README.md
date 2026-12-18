@@ -20,9 +20,10 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
    - Menonaktifkan **SMBv1**, **AutoRun/AutoPlay**, dan **LLMNR**; menampilkan ekstensi file di Explorer agar ekstensi ganda (`.pdf.exe`) mudah dikenali.
    - Menerapkan keamanan Macro & Protected View untuk **Microsoft Office 2021** (Word, Excel, PowerPoint): memblokir macro dari internet namun tetap mengizinkan macro lokal dengan notifikasi (`vbawarnings = 2`) agar file template Excel/Accurate tetap lancar.
    - Mengaktifkan **Windows Defender PUA Protection** & **Controlled Folder Access (CFA)** serta otomatis mendaftarkan *whitelist* aplikasi kantor (**Accurate**, **Office 2021**, **AnyDesk**).
-4. **Windows Firewall Terkontrol**
+4. **Windows Firewall Terkontrol + Custom IP & Port Whitelist**
    - Mengaktifkan Firewall pada semua profil (`Domain`, `Private`, `Public`) dengan *Inbound Block / Outbound Allow*.
    - Memblokir port inbound **SMB 445** (mencegah penyebaran ransomware antar-PC), sambil mengizinkan port **Accurate Firebird (TCP 3050)** dan **AnyDesk (TCP/UDP 7070)**.
+   - Mendukung daftar **Custom IP & Port Whitelist (`firewall.custom_rules`)** yang bisa ditambah/hapus langsung lewat GUI (tab **Firewall & OpenSSH**) maupun `config.local.json` (misal IP Server Ubuntu Samba, server database Accurate, printer jaringan, atau aplikasi internal).
    - Semua aturan buatan toolkit ditandai dengan grup `WinClientHardening` agar rollback sangat bersih.
 5. **Manajemen USB Storage Fleksibel (`Disable` / `ReadOnly` / `Enable`)**
    - Mengontrol flashdisk & HDD eksternal melalui `USBSTOR`, `StorageDevicePolicies\WriteProtect`, dan `RemovableStorageDevices`.
@@ -38,6 +39,10 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
 8. **Safe Rollback & Audit Trail**
    - Sebelum menerapkan hardening, toolkit membuat backup Registry otomatis (`logs\backup_YYYYMMDD_HHMMSS\`), backup `sshd_config`, dan mencoba membuat System Restore Point.
    - Semua aktivitas dicatat di `logs\hardening_*.log` dan `logs\rollback_*.log`.
+9. **Konfigurasi Dual JSON (`config.json` + `config.local.json`) — Aman untuk Repo Git Public**
+   - `config.json` berperan sebagai template default yang aman di-push ke Git.
+   - `config.local.json` (otomatis diabaikan di `.gitignore`) menyimpan override khusus kantor Anda (daftar IP/Port whitelist, IP Server Ubuntu, IP whitelist SSH, SSH Public Key, URL Chrome custom).
+   - Saat dijalankan, toolkit otomatis menggabungkan (*deep-merge*) `config.local.json` di atas `config.json`, dan seluruh tombol **Simpan ke config.local.json** di GUI menulis ke file lokal sehingga `git pull` tidak pernah konflik dan data internal tidak bocor ke GitHub.
 
 ---
 
@@ -48,7 +53,9 @@ win-client-hardening/
 ├── Run_Security_GUI.bat      # Launcher utama GUI (otomatis Run as Administrator)
 ├── Run_CLI_Apply.bat         # Launcher CLI cepat tanpa GUI (membaca config.json)
 ├── Run_Rollback.bat          # Launcher pemulihan ke default Windows
-├── config.json               # Satu sumber kebenaran (whitelist Accurate, Office 2021, AnyDesk, USB, Chrome)
+├── config.json               # Konfigurasi default/template (aman untuk repo Git public)
+├── config.local.example.json # Contoh override lokal kantor (salin ke config.local.json)
+├── config.local.json         # (Opsional, diabaikan Git) Override khusus kantor (IP/Port, SSH Key, URL)
 ├── README.md                 # Dokumentasi penggunaan & troubleshooting teknisi
 ├── scripts/
 │   ├── gui.ps1               # Antarmuka desktop ringan (PowerShell 5.1 + WinForms)
