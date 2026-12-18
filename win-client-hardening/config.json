@@ -21,16 +21,25 @@
     "enable_usb_control": true,
     "enable_chrome_policy": true
   },
+  "admin_account": {
+    "ensure_admin_user_exists": true,
+    "username": "ITAdmin",
+    "full_name": "IT Administrator",
+    "description": "Akun Administrator khusus tim IT / teknisi (terpisah dari akun bawaan VM)",
+    "password_never_expires": true,
+    "user_cannot_change_password": false,
+    "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. Toolkit meminta input password secara interaktif (SecureString) saat akun belum ada."
+  },
   "operator_account": {
     "ensure_operator_user_exists": true,
     "username": "Operator",
     "full_name": "Operator Kantor",
     "description": "Akun standar operator harian (dilarang instalasi aplikasi)",
-    "initial_password_if_created": "Operator@2026!",
     "password_never_expires": true,
     "user_cannot_change_password": false,
     "enforce_standard_user_only": true,
-    "disable_msi_for_non_admins": true
+    "disable_msi_for_non_admins": true,
+    "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. Toolkit meminta input password secara interaktif (SecureString) saat akun belum ada."
   },
   "uac_settings": {
     "enable_lua": 1,

@@ -10,10 +10,11 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
    - Otomatis mendeteksi edisi Windows (`Core*` = Home vs `Professional/Enterprise/Education` = Pro+).
    - Pada Windows Home, fitur yang khusus Pro/Enterprise (seperti `gpupdate` dan aturan Defender ASR tertentu) dilewati secara aman tanpa error, sementara seluruh kebijakan Registry, Firewall, Defender CFA, USB, dan Chrome tetap berjalan penuh.
    - Otomatis menolak eksekusi pada Windows Server (`ProductType != 1`).
-2. **Pembatasan Akun Operator & UAC**
-   - Memastikan akun `Operator` ada dan berstatus **Standard User** (bukan `Administrators`) dengan deteksi SID grup lokal (aman untuk Windows berbahasa Inggris maupun Indonesia).
-   - Menutup celah `AlwaysInstallElevated = 0` dan menerapkan `DisableMSI = 1` bagi pengguna non-admin.
-   - Memperketat UAC agar akun standar wajib memasukkan password Administrator di *Secure Desktop*.
+2. **Provisioning Akun Kantor (`ITAdmin` & `Operator`) + UAC**
+   - **Aman untuk master clone VirtualBox:** Akun pribadi bawaan VM yang sedang Anda pakai login **tidak disentuh/tidak diubah**.
+   - Otomatis membuat akun **`ITAdmin`** (tampilan `IT Administrator`, grup `Administrators`) dan akun **`Operator`** (tampilan `Operator Kantor`, grup `Users` / Standard User) dengan deteksi SID grup lokal (aman untuk Windows EN & ID).
+   - **Zero Hardcoded Password:** Tidak ada password yang ditulis di `.ps1` maupun `config.json`. Jika `ITAdmin` atau `Operator` belum ada, GUI memunculkan dialog input password bertanda bintang (`****`) dan CLI meminta input aman (`Read-Host -AsSecureString`).
+   - Menutup celah `AlwaysInstallElevated = 0` dan menerapkan `DisableMSI = 1` bagi pengguna non-admin, serta memperketat UAC di *Secure Desktop*.
 3. **Anti-Ransomware, Proteksi Skrip & Macro Office 2021**
    - Menonaktifkan **Windows Script Host (WSH)** untuk memblokir eksekusi `.vbs`, `.vbe`, `.js`, `.jse`, `.wsf`, `.wsh`.
    - Menonaktifkan **SMBv1**, **AutoRun/AutoPlay**, dan **LLMNR**; menampilkan ekstensi file di Explorer agar ekstensi ganda (`.pdf.exe`) mudah dikenali.
@@ -76,11 +77,11 @@ win-client-hardening/
 
 ### A. Mode GUI (Disarankan untuk Teknisi)
 1. Salin folder `win-client-hardening` ke komputer target (misal `C:\Tools\win-client-hardening`).
-2. Sesuaikan `config.json` bila diperlukan (terutama password default akun `Operator`, path Accurate jika berbeda, atau daftar situs Chrome).
+2. Sesuaikan `config.json` bila diperlukan (misalnya nama akun `ITAdmin`/`Operator`, path Accurate jika berbeda, atau daftar situs Chrome). Password **tidak** perlu ditulis di `config.json`.
 3. Klik dua kali **`Run_Security_GUI.bat`** lalu klik **Yes** pada prompt UAC.
 4. Di tab **Hardening Utama**:
    - Centang **Mode Simulasi (Dry-Run)** jika ingin menguji terlebih dahulu tanpa mengubah sistem.
-   - Klik **Terapkan Hardening** dan pantau progres secara *real-time* di tab **Log Eksekusi**.
+   - Klik **Terapkan Hardening**; jika akun `ITAdmin` atau `Operator` belum ada di PC, akan muncul dialog input password interaktif (`****`). Pantau progres secara *real-time* di tab **Log Eksekusi**.
 5. Untuk perubahan cepat USB Storage atau daftar URL Chrome, gunakan tab **Kontrol USB & Chrome**.
 
 ### B. Mode CLI Cepat (Tanpa GUI)

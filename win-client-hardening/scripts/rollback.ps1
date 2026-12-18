@@ -318,12 +318,18 @@ function Invoke-HardeningRollback {
         }
     }
 
-    # 9. Catatan Akun Operator (aman terhadap data user)
-    Write-RollbackLog "9. Penanganan Akun Operator" "SECTION" $Callback
+    # 9. Catatan Akun Kantor (aman terhadap data user)
+    Write-RollbackLog "9. Penanganan Akun Kantor (ITAdmin & Operator)" "SECTION" $Callback
+    $admName = "ITAdmin"
+    if ($null -ne $config -and $null -ne $config.admin_account -and $null -ne $config.admin_account.username) {
+        $admName = $config.admin_account.username
+    }
     $opName = "Operator"
     if ($null -ne $config -and $null -ne $config.operator_account -and $null -ne $config.operator_account.username) {
         $opName = $config.operator_account.username
     }
+
+    Write-RollbackLog "Akun Administrator kantor '$admName' dan akun bawaan VM TIDAK dihapus otomatis demi keamanan akses." "INFO" $Callback
 
     if ($RemoveOperatorAccount) {
         if ($env:USERNAME -ieq $opName) {

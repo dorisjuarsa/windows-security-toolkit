@@ -161,7 +161,7 @@ $lblStatUsb      = New-StatusLabel -X 310 -Y 26 -Title "USB Storage:"
 $lblStatChrome   = New-StatusLabel -X 605 -Y 26 -Title "Chrome Policy:"
 $lblStatFirewall = New-StatusLabel -X 14  -Y 56 -Title "Windows Firewall:"
 $lblStatCfa      = New-StatusLabel -X 310 -Y 56 -Title "Defender CFA:"
-$lblStatOperator = New-StatusLabel -X 605 -Y 56 -Title "Akun Operator:"
+$lblStatOperator = New-StatusLabel -X 605 -Y 56 -Title "Akun Kantor:"
 
 # ==============================================================================
 # TAB CONTROL UTAMA (4 TAB)
@@ -210,7 +210,8 @@ function New-ModuleCheckbox {
 }
 
 $m = $script:Config.modules
-$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Operator (Standard User, dilarang instalasi MSI non-admin)" -Checked ([bool]$m.enable_operator_account_hardening)
+$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Buat ITAdmin [Admin] & Operator [Standard] + Blokir MSI)" -Checked ([bool]$m.enable_operator_account_hardening)
+$chkOperator.Size = New-Object System.Drawing.Size(680, 24)
 $chkUac        = New-ModuleCheckbox -X 18 -Y 58  -Text "2. Hardening UAC (Wajib password Admin di Secure Desktop)" -Checked ([bool]$m.enable_uac_hardening)
 $chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware & Skrip (Blokir WSH .vbs/.js, SMBv1, AutoRun, LLMNR)" -Checked ([bool]$m.enable_ransomware_script_protection)
 $chkOffice     = New-ModuleCheckbox -X 18 -Y 118 -Text "4. Keamanan Macro & Protected View Microsoft Office 2021" -Checked ([bool]$m.enable_office_macro_hardening)
@@ -602,27 +603,202 @@ function Update-DashboardStatus {
         $lblStatCfa.ForeColor = [System.Drawing.Color]::DimGray
     }
 
-    # 6. Akun Operator
+    # 6. Akun Kantor (ITAdmin & Operator)
+    $admName = "ITAdmin"
+    if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
+        $admName = $script:Config.admin_account.username
+    }
     $opName = $script:Config.operator_account.username
-    $u = Get-LocalUser -Name $opName -ErrorAction SilentlyContinue
-    if ($null -eq $u) {
-        $lblStatOperator.Text = "Belum Ada ($opName)"
+    $uAdm = Get-LocalUser -Name $admName -ErrorAction SilentlyContinue
+    $uOp  = Get-LocalUser -Name $opName  -ErrorAction SilentlyContinue
+
+    if ($null -eq $uAdm -and $null -eq $uOp) {
+        $lblStatOperator.Text = "Belum Dibuat"
         $lblStatOperator.ForeColor = [System.Drawing.Color]::DimGray
-    } else {
+    } elseif ($null -ne $uOp) {
         $adminGrp = Get-LocalGroupNameBySid -SidString "S-1-5-32-544"
         $members  = Get-LocalGroupMember -Group $adminGrp -ErrorAction SilentlyContinue
-        $isAdm = $false
+        $isOpAdm = $false
         foreach ($mem in $members) {
-            if ($mem.Name -match "(^|\\)$([regex]::Escape($opName))$") { $isAdm = $true }
+            if ($mem.Name -match "(^|\\)$([regex]::Escape($opName))$") { $isOpAdm = $true }
         }
-        if ($isAdm) {
-            $lblStatOperator.Text = "PERINGATAN: Admin!"
+        if ($isOpAdm) {
+            $lblStatOperator.Text = "PERINGATAN: $opName Admin!"
             $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkRed
-        } else {
-            $lblStatOperator.Text = "Standard User ($opName)"
+        } elseif ($null -ne $uAdm) {
+            $lblStatOperator.Text = "$admName & $opName OK"
             $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGreen
+        } else {
+            $lblStatOperator.Text = "$opName OK ($admName belum)"
+            $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGoldenrod
         }
+    } else {
+        $lblStatOperator.Text = "$admName OK ($opName belum)"
+        $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGoldenrod
     }
+}
+
+# ==============================================================================
+# DIALOG INPUT PASSWORD AMAN UNTUK PEMBUATAN AKUN BARU (ITAdmin / Operator)
+# ==============================================================================
+function Show-AccountPasswordDialog {
+    param(
+        [bool]$NeedAdmin,
+        [string]$AdminUsername,
+        [bool]$NeedOperator,
+        [string]$OperatorUsername
+    )
+
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "Atur Password Akun Kantor Baru"
+    $dlg.StartPosition = "CenterParent"
+    $dlg.FormBorderStyle = "FixedDialog"
+    $dlg.MaximizeBox = $false
+    $dlg.MinimizeBox = $false
+    $dlg.BackColor = [System.Drawing.Color]::White
+    $dlg.Font = $fontNormal
+
+    $curY = 16
+    $lblIntro = New-Object System.Windows.Forms.Label
+    $lblIntro.Text = "Password TIDAK disimpan di config.json/Git demi keamanan.`r`nMasukkan password untuk akun baru di bawah ini (akun bawaan VM tidak diubah):"
+    $lblIntro.Location = New-Object System.Drawing.Point(16, $curY)
+    $lblIntro.Size = New-Object System.Drawing.Size(420, 36)
+    $dlg.Controls.Add($lblIntro)
+    $curY += 46
+
+    $txtAdm1 = $null; $txtAdm2 = $null
+    if ($NeedAdmin) {
+        $lblA = New-Object System.Windows.Forms.Label
+        $lblA.Text = "Password '$AdminUsername' (Administrator Kantor):"
+        $lblA.Font = $fontBold
+        $lblA.Location = New-Object System.Drawing.Point(16, $curY)
+        $lblA.Size = New-Object System.Drawing.Size(400, 20)
+        $dlg.Controls.Add($lblA)
+        $curY += 22
+
+        $txtAdm1 = New-Object System.Windows.Forms.TextBox
+        $txtAdm1.UseSystemPasswordChar = $true
+        $txtAdm1.Location = New-Object System.Drawing.Point(16, $curY)
+        $txtAdm1.Size = New-Object System.Drawing.Size(410, 24)
+        $dlg.Controls.Add($txtAdm1)
+        $curY += 28
+
+        $lblA2 = New-Object System.Windows.Forms.Label
+        $lblA2.Text = "Ulangi Password '$AdminUsername':"
+        $lblA2.Location = New-Object System.Drawing.Point(16, $curY)
+        $lblA2.Size = New-Object System.Drawing.Size(400, 18)
+        $dlg.Controls.Add($lblA2)
+        $curY += 20
+
+        $txtAdm2 = New-Object System.Windows.Forms.TextBox
+        $txtAdm2.UseSystemPasswordChar = $true
+        $txtAdm2.Location = New-Object System.Drawing.Point(16, $curY)
+        $txtAdm2.Size = New-Object System.Drawing.Size(410, 24)
+        $dlg.Controls.Add($txtAdm2)
+        $curY += 36
+    }
+
+    $txtOp1 = $null; $txtOp2 = $null
+    if ($NeedOperator) {
+        $lblO = New-Object System.Windows.Forms.Label
+        $lblO.Text = "Password '$OperatorUsername' (Standard User / Operator):"
+        $lblO.Font = $fontBold
+        $lblO.Location = New-Object System.Drawing.Point(16, $curY)
+        $lblO.Size = New-Object System.Drawing.Size(400, 20)
+        $dlg.Controls.Add($lblO)
+        $curY += 22
+
+        $txtOp1 = New-Object System.Windows.Forms.TextBox
+        $txtOp1.UseSystemPasswordChar = $true
+        $txtOp1.Location = New-Object System.Drawing.Point(16, $curY)
+        $txtOp1.Size = New-Object System.Drawing.Size(410, 24)
+        $dlg.Controls.Add($txtOp1)
+        $curY += 28
+
+        $lblO2 = New-Object System.Windows.Forms.Label
+        $lblO2.Text = "Ulangi Password '$OperatorUsername':"
+        $lblO2.Location = New-Object System.Drawing.Point(16, $curY)
+        $lblO2.Size = New-Object System.Drawing.Size(400, 18)
+        $dlg.Controls.Add($lblO2)
+        $curY += 20
+
+        $txtOp2 = New-Object System.Windows.Forms.TextBox
+        $txtOp2.UseSystemPasswordChar = $true
+        $txtOp2.Location = New-Object System.Drawing.Point(16, $curY)
+        $txtOp2.Size = New-Object System.Drawing.Size(410, 24)
+        $dlg.Controls.Add($txtOp2)
+        $curY += 36
+    }
+
+    $btnOk = New-Object System.Windows.Forms.Button
+    $btnOk.Text = "Lanjutkan"
+    $btnOk.BackColor = $colorPrimary
+    $btnOk.ForeColor = [System.Drawing.Color]::White
+    $btnOk.FlatStyle = "Flat"
+    $btnOk.Location = New-Object System.Drawing.Point(226, $curY)
+    $btnOk.Size = New-Object System.Drawing.Size(100, 32)
+    $dlg.Controls.Add($btnOk)
+
+    $btnCancel = New-Object System.Windows.Forms.Button
+    $btnCancel.Text = "Batal"
+    $btnCancel.BackColor = $colorSecondary
+    $btnCancel.ForeColor = [System.Drawing.Color]::White
+    $btnCancel.FlatStyle = "Flat"
+    $btnCancel.Location = New-Object System.Drawing.Point(334, $curY)
+    $btnCancel.Size = New-Object System.Drawing.Size(92, 32)
+    $dlg.Controls.Add($btnCancel)
+
+    $dlg.Size = New-Object System.Drawing.Size(460, ($curY + 82))
+    $dlg.AcceptButton = $btnOk
+    $dlg.CancelButton = $btnCancel
+
+    $res = @{
+        Cancelled        = $true
+        AdminPassword    = $null
+        OperatorPassword = $null
+    }
+
+    $btnOk.Add_Click({
+        if ($NeedAdmin) {
+            if ($txtAdm1.Text.Length -lt 6) {
+                [System.Windows.Forms.MessageBox]::Show("Password '$AdminUsername' minimal 6 karakter.", "Validasi", "OK", "Warning") | Out-Null
+                return
+            }
+            if ($txtAdm1.Text -cne $txtAdm2.Text) {
+                [System.Windows.Forms.MessageBox]::Show("Konfirmasi password '$AdminUsername' tidak cocok.", "Validasi", "OK", "Warning") | Out-Null
+                return
+            }
+            $res.AdminPassword = ConvertTo-SecureString -String $txtAdm1.Text -AsPlainText -Force
+            $txtAdm1.Text = ""
+            $txtAdm2.Text = ""
+        }
+        if ($NeedOperator) {
+            if ($txtOp1.Text.Length -lt 6) {
+                [System.Windows.Forms.MessageBox]::Show("Password '$OperatorUsername' minimal 6 karakter.", "Validasi", "OK", "Warning") | Out-Null
+                return
+            }
+            if ($txtOp1.Text -cne $txtOp2.Text) {
+                [System.Windows.Forms.MessageBox]::Show("Konfirmasi password '$OperatorUsername' tidak cocok.", "Validasi", "OK", "Warning") | Out-Null
+                return
+            }
+            $res.OperatorPassword = ConvertTo-SecureString -String $txtOp1.Text -AsPlainText -Force
+            $txtOp1.Text = ""
+            $txtOp2.Text = ""
+        }
+        $res.Cancelled = $false
+        $dlg.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $dlg.Close()
+    })
+
+    $btnCancel.Add_Click({
+        $res.Cancelled = $true
+        $dlg.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        $dlg.Close()
+    })
+
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+    return $res
 }
 
 function Set-ButtonsEnabled {
@@ -698,6 +874,38 @@ $btnApply.Add_Click({
     if (-not $chkUsb.Checked)        { $skip += "usb" }
     if (-not $chkChrome.Checked)     { $skip += "chrome" }
 
+    # Jika bukan simulasi dan modul akun aktif, minta password hanya untuk akun baru yang belum ada di PC
+    $secAdmPw = $null
+    $secOpPw  = $null
+    if (-not $isDry -and $chkOperator.Checked) {
+        $admUser  = ""
+        $needAdm  = $false
+        if ($null -ne $script:Config.admin_account -and $script:Config.admin_account.ensure_admin_user_exists -eq $true) {
+            $admUser = $script:Config.admin_account.username
+            if ($admUser -ne "" -and $null -eq (Get-LocalUser -Name $admUser -ErrorAction SilentlyContinue)) {
+                $needAdm = $true
+            }
+        }
+
+        $opUser = ""
+        $needOp = $false
+        if ($null -ne $script:Config.operator_account -and $script:Config.operator_account.ensure_operator_user_exists -eq $true) {
+            $opUser = $script:Config.operator_account.username
+            if ($opUser -ne "" -and $null -eq (Get-LocalUser -Name $opUser -ErrorAction SilentlyContinue)) {
+                $needOp = $true
+            }
+        }
+
+        if ($needAdm -or $needOp) {
+            $pwRes = Show-AccountPasswordDialog -NeedAdmin $needAdm -AdminUsername $admUser -NeedOperator $needOp -OperatorUsername $opUser
+            if ($pwRes.Cancelled) {
+                return
+            }
+            $secAdmPw = $pwRes.AdminPassword
+            $secOpPw  = $pwRes.OperatorPassword
+        }
+    }
+
     $tabs.SelectedTab = $tabLogs
     Set-ButtonsEnabled $false
 
@@ -708,6 +916,8 @@ $btnApply.Add_Click({
             -SkipModules $skip `
             -OverrideUsbMode $cmbUsbModeMain.SelectedItem.ToString() `
             -OverrideChromeMode $cmbChromeModeMain.SelectedItem.ToString() `
+            -AdminPassword $secAdmPw `
+            -OperatorPassword $secOpPw `
             -Callback $script:GuiLogCallback
 
         Update-DashboardStatus

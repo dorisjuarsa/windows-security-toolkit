@@ -39,6 +39,12 @@ param(
     [string]$OverrideChromeMode = "",
 
     [Parameter(Mandatory = $false)]
+    [securestring]$AdminPassword = $null,
+
+    [Parameter(Mandatory = $false)]
+    [securestring]$OperatorPassword = $null,
+
+    [Parameter(Mandatory = $false)]
     [scriptblock]$LogCallback = $null
 )
 
@@ -294,16 +300,133 @@ function Get-LocalGroupNameBySid {
 }
 
 # ==============================================================================
-# MODUL 1: HARDENING AKUN OPERATOR (STANDARD USER & BLOKIR INSTALASI)
+# FUNGSI BANTU INPUT PASSWORD INTERAKTIF AMAN (CLI - TIDAK TERCATAT DI LOG/GIT)
 # ==============================================================================
-function Invoke-OperatorAccountHardening {
+function Test-SecureStringsEqual {
+    param(
+        [securestring]$First,
+        [securestring]$Second
+    )
+    if ($null -eq $First -or $null -eq $Second) { return $false }
+    $bstr1 = [System.IntPtr]::Zero
+    $bstr2 = [System.IntPtr]::Zero
+    try {
+        $bstr1 = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($First)
+        $bstr2 = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($Second)
+        $str1  = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr1)
+        $str2  = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr2)
+        return ($str1 -ceq $str2)
+    } finally {
+        if ($bstr1 -ne [System.IntPtr]::Zero) { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr1) }
+        if ($bstr2 -ne [System.IntPtr]::Zero) { [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr2) }
+    }
+}
+
+function Read-PasswordFromConsole {
+    param(
+        [string]$AccountLabel,
+        [string]$Username
+    )
+
+    Write-Host ""
+    Write-Host ">>> Input Password Baru untuk Akun '$Username' ($AccountLabel)" -ForegroundColor Cyan
+    Write-Host "    (Karakter disembunyikan, minimal 6 karakter, tidak pernah disimpan di log/config)" -ForegroundColor Gray
+
+    while ($true) {
+        $pw1 = Read-Host -Prompt "    Masukkan Password '$Username'" -AsSecureString
+        if ($null -eq $pw1 -or $pw1.Length -lt 6) {
+            Write-Host "    [PERINGATAN] Password minimal 6 karakter. Silakan ulangi." -ForegroundColor Yellow
+            continue
+        }
+        $pw2 = Read-Host -Prompt "    Ulangi Password   '$Username'" -AsSecureString
+        if (-not (Test-SecureStringsEqual -First $pw1 -Second $pw2)) {
+            Write-Host "    [PERINGATAN] Konfirmasi password tidak cocok. Silakan ulangi." -ForegroundColor Yellow
+            continue
+        }
+        return $pw1
+    }
+}
+
+# ==============================================================================
+# MODUL 1A: PROVISIONING AKUN ADMIN KANTOR (ITAdmin) TANPA MENYENTUH AKUN VM
+# ==============================================================================
+function Invoke-AdminAccountProvisioning {
     param(
         [PSObject]$Config,
+        [securestring]$AdminPassword = $null,
         [switch]$DryRun,
         [scriptblock]$Callback = $null
     )
 
-    Write-HardeningLog "Modul: Pembatasan Akun Operator & Instalasi Aplikasi" "SECTION" $Callback
+    $admCfg = $Config.admin_account
+    if ($null -eq $admCfg -or $admCfg.ensure_admin_user_exists -ne $true) {
+        return
+    }
+
+    $targetAdmin = $admCfg.username
+    if ($null -eq $targetAdmin -or $targetAdmin.Trim() -eq "") { return }
+
+    $adminGroup = Get-LocalGroupNameBySid -SidString "S-1-5-32-544"
+    $existing   = Get-LocalUser -Name $targetAdmin -ErrorAction SilentlyContinue
+
+    if ($null -eq $existing) {
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Akan membuat akun Administrator khusus '$targetAdmin' ($($admCfg.full_name)) di grup '$adminGroup'." "SIMULASI" $Callback
+            Write-HardeningLog "[SIMULASI] Akun bawaan VM yang sedang login ('$env:USERNAME') tetap utuh dan tidak disentuh." "SIMULASI" $Callback
+            return
+        }
+
+        $secPass = $AdminPassword
+        if ($null -eq $secPass) {
+            if ($null -eq $Callback) {
+                $secPass = Read-PasswordFromConsole -AccountLabel "Administrator Kantor" -Username $targetAdmin
+            } else {
+                Write-HardeningLog "Pembuatan akun '$targetAdmin' dilewati karena password belum dimasukkan." "WARN" $Callback
+                return
+            }
+        }
+
+        try {
+            $params = @{
+                Name                     = $targetAdmin
+                Password                 = $secPass
+                FullName                 = $admCfg.full_name
+                Description              = $admCfg.description
+                PasswordNeverExpires     = [bool]$admCfg.password_never_expires
+                UserMayNotChangePassword = [bool]$admCfg.user_cannot_change_password
+            }
+            New-LocalUser @params | Out-Null
+            Add-LocalGroupMember -Group $adminGroup -Member $targetAdmin -ErrorAction Stop
+            Write-HardeningLog "Akun Administrator kantor '$targetAdmin' berhasil dibuat dan ditambahkan ke grup '$adminGroup'." "OK" $Callback
+            Write-HardeningLog "Akun bawaan VM ('$env:USERNAME') tidak diubah dan tetap dapat digunakan sebagai cadangan." "INFO" $Callback
+        } catch {
+            Write-HardeningLog "Gagal membuat akun Administrator '$targetAdmin': $($_.Exception.Message)" "ERROR" $Callback
+        }
+    } else {
+        Write-HardeningLog "Akun Administrator kantor '$targetAdmin' sudah ada (password lama dipertahankan)." "INFO" $Callback
+        if (-not $DryRun) {
+            Add-LocalGroupMember -Group $adminGroup -Member $targetAdmin -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# ==============================================================================
+# MODUL 1B: HARDENING AKUN OPERATOR (STANDARD USER & BLOKIR INSTALASI)
+# ==============================================================================
+function Invoke-OperatorAccountHardening {
+    param(
+        [PSObject]$Config,
+        [securestring]$AdminPassword = $null,
+        [securestring]$OperatorPassword = $null,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    Write-HardeningLog "Modul: Provisioning Akun Kantor (ITAdmin & Operator) & Blokir Instalasi" "SECTION" $Callback
+
+    # 0. Siapkan akun Administrator khusus kantor (misal ITAdmin) tanpa mengubah akun bawaan VM
+    Invoke-AdminAccountProvisioning -Config $Config -AdminPassword $AdminPassword -DryRun:$DryRun -Callback $Callback
+
     $opCfg = $Config.operator_account
     if ($null -eq $opCfg) {
         Write-HardeningLog "Konfigurasi operator_account tidak ditemukan, dilewati." "WARN" $Callback
@@ -319,28 +442,37 @@ function Invoke-OperatorAccountHardening {
         $existingUser = Get-LocalUser -Name $targetUser -ErrorAction SilentlyContinue
         if ($null -eq $existingUser) {
             if ($DryRun) {
-                Write-HardeningLog "[SIMULASI] Akan membuat akun lokal standar '$targetUser' di grup '$usersGroup'." "SIMULASI" $Callback
+                Write-HardeningLog "[SIMULASI] Akan membuat akun lokal standar '$targetUser' di grup '$usersGroup' (password diminta interaktif)." "SIMULASI" $Callback
             } else {
-                try {
-                    $secPass = ConvertTo-SecureString -String $opCfg.initial_password_if_created -AsPlainText -Force
-                    $params = @{
-                        Name                   = $targetUser
-                        Password               = $secPass
-                        FullName               = $opCfg.full_name
-                        Description            = $opCfg.description
-                        PasswordNeverExpires   = [bool]$opCfg.password_never_expires
-                        UserMayNotChangePassword = [bool]$opCfg.user_cannot_change_password
+                $secPass = $OperatorPassword
+                if ($null -eq $secPass) {
+                    if ($null -eq $Callback) {
+                        $secPass = Read-PasswordFromConsole -AccountLabel "Standard User / Operator" -Username $targetUser
+                    } else {
+                        Write-HardeningLog "Pembuatan akun '$targetUser' dilewati karena password belum dimasukkan." "WARN" $Callback
                     }
-                    New-LocalUser @params | Out-Null
-                    Add-LocalGroupMember -Group $usersGroup -Member $targetUser -ErrorAction SilentlyContinue
-                    Write-HardeningLog "Akun Operator '$targetUser' berhasil dibuat sebagai Standard User." "OK" $Callback
-                    Write-HardeningLog "PENTING: Segera ganti password default akun '$targetUser' setelah selesai pengujian!" "WARN" $Callback
-                } catch {
-                    Write-HardeningLog "Gagal membuat akun '$targetUser': $($_.Exception.Message)" "ERROR" $Callback
+                }
+
+                if ($null -ne $secPass) {
+                    try {
+                        $params = @{
+                            Name                     = $targetUser
+                            Password                 = $secPass
+                            FullName                 = $opCfg.full_name
+                            Description              = $opCfg.description
+                            PasswordNeverExpires     = [bool]$opCfg.password_never_expires
+                            UserMayNotChangePassword = [bool]$opCfg.user_cannot_change_password
+                        }
+                        New-LocalUser @params | Out-Null
+                        Add-LocalGroupMember -Group $usersGroup -Member $targetUser -ErrorAction SilentlyContinue
+                        Write-HardeningLog "Akun Operator '$targetUser' berhasil dibuat sebagai Standard User." "OK" $Callback
+                    } catch {
+                        Write-HardeningLog "Gagal membuat akun '$targetUser': $($_.Exception.Message)" "ERROR" $Callback
+                    }
                 }
             }
         } else {
-            Write-HardeningLog "Akun '$targetUser' sudah ada di sistem." "INFO" $Callback
+            Write-HardeningLog "Akun '$targetUser' sudah ada di sistem (password lama dipertahankan)." "INFO" $Callback
         }
     }
 
@@ -793,6 +925,8 @@ function Invoke-HardeningAll {
         [string[]]$SkipModules = @(),
         [string]$OverrideUsbMode = "",
         [string]$OverrideChromeMode = "",
+        [securestring]$AdminPassword = $null,
+        [securestring]$OperatorPassword = $null,
         [scriptblock]$Callback = $null
     )
 
@@ -844,9 +978,9 @@ function Invoke-HardeningAll {
     $mods = $config.modules
 
     if ($mods.enable_operator_account_hardening -eq $true -and ($SkipModules -notcontains "operator")) {
-        Invoke-OperatorAccountHardening -Config $config -DryRun:$DryRun -Callback $Callback
+        Invoke-OperatorAccountHardening -Config $config -AdminPassword $AdminPassword -OperatorPassword $OperatorPassword -DryRun:$DryRun -Callback $Callback
     } else {
-        Write-HardeningLog "Modul Akun Operator dilewati." "INFO" $Callback
+        Write-HardeningLog "Modul Akun Kantor (ITAdmin & Operator) dilewati." "INFO" $Callback
     }
 
     if ($mods.enable_uac_hardening -eq $true -and ($SkipModules -notcontains "uac")) {
@@ -951,6 +1085,8 @@ if ($MyInvocation.InvocationName -ne '.') {
         -SkipModules $SkipModules `
         -OverrideUsbMode $OverrideUsbMode `
         -OverrideChromeMode $OverrideChromeMode `
+        -AdminPassword $AdminPassword `
+        -OperatorPassword $OperatorPassword `
         -Callback $LogCallback
 
     if (-not $result) {
