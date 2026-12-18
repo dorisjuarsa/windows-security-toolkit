@@ -99,11 +99,11 @@ $form.BackColor = $colorBgMain
 $form.Font = $fontNormal
 
 # ==============================================================================
-# PANEL HEADER ATAS (INFO OS, EDISI PRO/HOME, VIRTUALBOX)
+# PANEL HEADER ATAS (INFO OS, EDISI PRO/HOME, VIRTUALBOX, DEVICE ID & HARDWARE)
 # ==============================================================================
 $pnlHeader = New-Object System.Windows.Forms.Panel
 $pnlHeader.Location = New-Object System.Drawing.Point(0, 0)
-$pnlHeader.Size = New-Object System.Drawing.Size(940, 72)
+$pnlHeader.Size = New-Object System.Drawing.Size(940, 92)
 $pnlHeader.BackColor = $colorHeaderBg
 $form.Controls.Add($pnlHeader)
 
@@ -111,9 +111,30 @@ $lblTitle = New-Object System.Windows.Forms.Label
 $lblTitle.Text = "Windows 10/11 Client Security Hardening Toolkit"
 $lblTitle.Font = $fontTitle
 $lblTitle.ForeColor = [System.Drawing.Color]::White
-$lblTitle.Location = New-Object System.Drawing.Point(18, 12)
+$lblTitle.Location = New-Object System.Drawing.Point(18, 10)
 $lblTitle.AutoSize = $true
 $pnlHeader.Controls.Add($lblTitle)
+
+# Badge Kode Unik PC (HWID) & Tombol Salin di pojok kanan atas header
+$lblDeviceId = New-Object System.Windows.Forms.Label
+$lblDeviceId.Text = "ID: $($script:SysInfo.DeviceId)"
+$lblDeviceId.Font = New-Object System.Drawing.Font("Consolas", 10, [System.Drawing.FontStyle]::Bold)
+$lblDeviceId.ForeColor = [System.Drawing.Color]::FromArgb(103, 232, 249)
+$lblDeviceId.Location = New-Object System.Drawing.Point(642, 13)
+$lblDeviceId.Size = New-Object System.Drawing.Size(185, 22)
+$lblDeviceId.TextAlign = "MiddleRight"
+$pnlHeader.Controls.Add($lblDeviceId)
+
+$btnCopyDeviceId = New-Object System.Windows.Forms.Button
+$btnCopyDeviceId.Text = "Salin ID"
+$btnCopyDeviceId.Font = New-Object System.Drawing.Font("Segoe UI", 8, [System.Drawing.FontStyle]::Bold)
+$btnCopyDeviceId.BackColor = [System.Drawing.Color]::FromArgb(51, 65, 85)
+$btnCopyDeviceId.ForeColor = [System.Drawing.Color]::White
+$btnCopyDeviceId.FlatStyle = "Flat"
+$btnCopyDeviceId.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(100, 116, 139)
+$btnCopyDeviceId.Location = New-Object System.Drawing.Point(834, 11)
+$btnCopyDeviceId.Size = New-Object System.Drawing.Size(74, 24)
+$pnlHeader.Controls.Add($btnCopyDeviceId)
 
 $vboxBadge = ""
 if ($script:SysInfo.IsVirtualBox) { $vboxBadge = " | [VirtualBox Terdeteksi]" }
@@ -126,9 +147,19 @@ $lblSysInfo.Text = ("PC: {0}  |  OS: {1} (Build {2})  |  Edisi: {3} ({4})  |  Ak
     $script:SysInfo.EditionID, $script:SysInfo.EditionCategory, $adminBadge, $vboxBadge)
 $lblSysInfo.Font = $fontSubTitle
 $lblSysInfo.ForeColor = [System.Drawing.Color]::FromArgb(203, 213, 225)
-$lblSysInfo.Location = New-Object System.Drawing.Point(20, 42)
+$lblSysInfo.Location = New-Object System.Drawing.Point(20, 41)
 $lblSysInfo.AutoSize = $true
 $pnlHeader.Controls.Add($lblSysInfo)
+
+$lblHwInfo = New-Object System.Windows.Forms.Label
+$lblHwInfo.Text = ("HW: {0}  |  RAM: {1}  |  Disk C: {2}  |  IP: {3}  |  MAC: {4}" -f `
+    $script:SysInfo.CpuSummary, $script:SysInfo.RamText, $script:SysInfo.DiskCSummary, `
+    $script:SysInfo.PrimaryIp, $script:SysInfo.PrimaryMac)
+$lblHwInfo.Font = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Regular)
+$lblHwInfo.ForeColor = [System.Drawing.Color]::FromArgb(148, 163, 184)
+$lblHwInfo.Location = New-Object System.Drawing.Point(20, 64)
+$lblHwInfo.AutoSize = $true
+$pnlHeader.Controls.Add($lblHwInfo)
 
 # ==============================================================================
 # PANEL RINGKASAN STATUS KEAMANAN SAAT INI
@@ -136,8 +167,8 @@ $pnlHeader.Controls.Add($lblSysInfo)
 $grpStatus = New-Object System.Windows.Forms.GroupBox
 $grpStatus.Text = "Status Keamanan Komputer Saat Ini"
 $grpStatus.Font = $fontBold
-$grpStatus.Location = New-Object System.Drawing.Point(16, 82)
-$grpStatus.Size = New-Object System.Drawing.Size(892, 118)
+$grpStatus.Location = New-Object System.Drawing.Point(16, 98)
+$grpStatus.Size = New-Object System.Drawing.Size(892, 108)
 $grpStatus.BackColor = $colorCardBg
 $form.Controls.Add($grpStatus)
 
@@ -160,23 +191,23 @@ function New-StatusLabel {
     return $lblVal
 }
 
-$lblStatWsh      = New-StatusLabel -X 14  -Y 26 -Title "Script Host (WSH):"
-$lblStatUsb      = New-StatusLabel -X 310 -Y 26 -Title "USB Storage:"
-$lblStatChrome   = New-StatusLabel -X 605 -Y 26 -Title "Chrome Policy:"
-$lblStatFirewall = New-StatusLabel -X 14  -Y 56 -Title "Windows Firewall:"
-$lblStatCfa      = New-StatusLabel -X 310 -Y 56 -Title "Defender CFA:"
-$lblStatOperator = New-StatusLabel -X 605 -Y 56 -Title "Akun Kantor:"
-$lblStatSsh      = New-StatusLabel -X 14  -Y 84 -Title "OpenSSH Server:"
+$lblStatWsh      = New-StatusLabel -X 14  -Y 22 -Title "Script Host (WSH):"
+$lblStatUsb      = New-StatusLabel -X 310 -Y 22 -Title "USB Storage:"
+$lblStatChrome   = New-StatusLabel -X 605 -Y 22 -Title "Chrome Policy:"
+$lblStatFirewall = New-StatusLabel -X 14  -Y 49 -Title "Windows Firewall:"
+$lblStatCfa      = New-StatusLabel -X 310 -Y 49 -Title "Defender CFA:"
+$lblStatOperator = New-StatusLabel -X 605 -Y 49 -Title "Akun Kantor:"
+$lblStatSsh      = New-StatusLabel -X 14  -Y 76 -Title "OpenSSH Server:"
 $lblStatSsh.Size = New-Object System.Drawing.Size(170, 20)
-$lblStatConfig      = New-StatusLabel -X 310 -Y 84 -Title "Mode Config:"
+$lblStatConfig      = New-StatusLabel -X 310 -Y 76 -Title "Mode Config:"
 $lblStatConfig.Size = New-Object System.Drawing.Size(280, 20)
 
 # ==============================================================================
 # TAB CONTROL UTAMA (5 TAB)
 # ==============================================================================
 $tabs = New-Object System.Windows.Forms.TabControl
-$tabs.Location = New-Object System.Drawing.Point(16, 208)
-$tabs.Size = New-Object System.Drawing.Size(892, 500)
+$tabs.Location = New-Object System.Drawing.Point(16, 212)
+$tabs.Size = New-Object System.Drawing.Size(892, 496)
 $tabs.Font = $fontNormal
 $form.Controls.Add($tabs)
 
@@ -601,7 +632,7 @@ $btnSaveNetLocal.Font = $fontNormal
 $btnSaveNetLocal.BackColor = $colorSecondary
 $btnSaveNetLocal.ForeColor = [System.Drawing.Color]::White
 $btnSaveNetLocal.FlatStyle = "Flat"
-$btnSaveNetLocal.Location = New-Object System.Drawing.Point(14, 428)
+$btnSaveNetLocal.Location = New-Object System.Drawing.Point(14, 424)
 $btnSaveNetLocal.Size = New-Object System.Drawing.Size(215, 36)
 $tabNet.Controls.Add($btnSaveNetLocal)
 
@@ -611,7 +642,7 @@ $btnApplyFwSsh.Font = $fontBold
 $btnApplyFwSsh.BackColor = $colorPrimary
 $btnApplyFwSsh.ForeColor = [System.Drawing.Color]::White
 $btnApplyFwSsh.FlatStyle = "Flat"
-$btnApplyFwSsh.Location = New-Object System.Drawing.Point(242, 428)
+$btnApplyFwSsh.Location = New-Object System.Drawing.Point(242, 424)
 $btnApplyFwSsh.Size = New-Object System.Drawing.Size(220, 36)
 $tabNet.Controls.Add($btnApplyFwSsh)
 
@@ -621,7 +652,7 @@ $btnDisableSsh.Font = $fontNormal
 $btnDisableSsh.BackColor = $colorDanger
 $btnDisableSsh.ForeColor = [System.Drawing.Color]::White
 $btnDisableSsh.FlatStyle = "Flat"
-$btnDisableSsh.Location = New-Object System.Drawing.Point(476, 428)
+$btnDisableSsh.Location = New-Object System.Drawing.Point(476, 424)
 $btnDisableSsh.Size = New-Object System.Drawing.Size(185, 36)
 $tabNet.Controls.Add($btnDisableSsh)
 
@@ -1210,7 +1241,29 @@ function Set-ButtonsEnabled {
 # ==============================================================================
 # EVENT HANDLER TOMBOL
 # ==============================================================================
+$btnCopyDeviceId.Add_Click({
+    try {
+        [System.Windows.Forms.Clipboard]::SetText($script:SysInfo.DeviceId)
+        $btnCopyDeviceId.Text = "Tersalin!"
+        [System.Windows.Forms.MessageBox]::Show(
+            ("Kode Unik PC (HWID) berhasil disalin ke Clipboard:`r`n`r`n{0}`r`n`r`nNama PC: {1}`r`nIP Utama: {2}`r`nMAC Utama: {3}`r`nHardware: {4} | RAM {5} | Disk C: {6}" -f `
+                $script:SysInfo.DeviceId, $script:SysInfo.ComputerName, $script:SysInfo.PrimaryIp, `
+                $script:SysInfo.PrimaryMac, $script:SysInfo.CpuSummary, $script:SysInfo.RamText, $script:SysInfo.DiskCSummary),
+            "Kode Unik PC Tersalin",
+            "OK",
+            "Information"
+        ) | Out-Null
+        $btnCopyDeviceId.Text = "Salin ID"
+    } catch {
+        [System.Windows.Forms.MessageBox]::Show("Gagal menyalin ke clipboard: $($_.Exception.Message)", "Error", "OK", "Error") | Out-Null
+    }
+})
+
 $btnRefresh.Add_Click({
+    $script:SysInfo = Get-SystemEnvironmentInfo
+    $lblHwInfo.Text = ("HW: {0}  |  RAM: {1}  |  Disk C: {2}  |  IP: {3}  |  MAC: {4}" -f `
+        $script:SysInfo.CpuSummary, $script:SysInfo.RamText, $script:SysInfo.DiskCSummary, `
+        $script:SysInfo.PrimaryIp, $script:SysInfo.PrimaryMac)
     Update-DashboardStatus
     Populate-GuiFromConfig
 })

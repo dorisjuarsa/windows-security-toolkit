@@ -141,6 +141,161 @@ function Write-HardeningLog {
 }
 
 # ==============================================================================
+# FUNGSI GENERATE HARDWARE FINGERPRINT (KODE UNIK PC) & INFO SPESIFIKASI
+# ==============================================================================
+function Get-HardwareFingerprintInfo {
+    <#
+    .SYNOPSIS
+        Menghasilkan Kode Unik PC stabil (format PC-XXXX-XXXX-XXXX) dari SHA-256
+        BIOS UUID + CPU ID + Serial Motherboard (tidak berubah walau upgrade RAM/LAN),
+        serta mengumpulkan info ringkas CPU, RAM, Disk C:, dan IP/MAC utama.
+    #>
+    param(
+        [PSObject]$ComputerSystem = $null
+    )
+
+    $genericValues = @(
+        "", "none", "n/a", "0", "default string", "to be filled by o.e.m.",
+        "system serial number", "not specified", "not applicable",
+        "00000000-0000-0000-0000-000000000000", "ffffffff-ffff-ffff-ffff-ffffffffffff"
+    )
+
+    # 1. SMBIOS / Motherboard UUID
+    $uuid = ""
+    try {
+        $csp = Get-CimInstance -ClassName Win32_ComputerSystemProduct -ErrorAction SilentlyContinue
+        if ($null -ne $csp -and $null -ne $csp.UUID) {
+            $u = $csp.UUID.ToString().Trim()
+            if ($genericValues -notcontains $u.ToLowerInvariant()) {
+                $uuid = $u.ToUpperInvariant()
+            }
+        }
+    } catch {}
+
+    # 2. CPU Info & ProcessorId
+    $cpuId   = ""
+    $cpuName = "CPU Tidak Terbaca"
+    try {
+        $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($null -ne $cpu) {
+            if ($null -ne $cpu.ProcessorId) {
+                $pidClean = $cpu.ProcessorId.ToString().Trim()
+                if ($genericValues -notcontains $pidClean.ToLowerInvariant()) {
+                    $cpuId = $pidClean.ToUpperInvariant()
+                }
+            }
+            if ($null -ne $cpu.Name) {
+                $cleanName = $cpu.Name.ToString() -replace "\(R\)|\(TM\)|CPU|@\s*[\d\.]+GHz", ""
+                $cleanName = ($cleanName -replace "\s+", " ").Trim()
+                if ($cleanName.Length -gt 28) { $cleanName = $cleanName.Substring(0, 28).Trim() }
+                $cores = if ($null -ne $cpu.NumberOfCores) { " ($($cpu.NumberOfCores)C)" } else { "" }
+                $cpuName = "$cleanName$cores"
+            }
+        }
+    } catch {}
+
+    # 3. Motherboard Serial Number
+    $boardSerial = ""
+    try {
+        $bb = Get-CimInstance -ClassName Win32_BaseBoard -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($null -ne $bb -and $null -ne $bb.SerialNumber) {
+            $sn = $bb.SerialNumber.ToString().Trim()
+            if ($genericValues -notcontains $sn.ToLowerInvariant()) {
+                $boardSerial = $sn.ToUpperInvariant()
+            }
+        }
+    } catch {}
+
+    # 4. Fallback MachineGuid Windows jika BIOS UUID & Serial Board kosong
+    $seedParts = @()
+    if ($uuid -ne "")        { $seedParts += "UUID:$uuid" }
+    if ($cpuId -ne "")       { $seedParts += "CPU:$cpuId" }
+    if ($boardSerial -ne "") { $seedParts += "MB:$boardSerial" }
+
+    if ($seedParts.Count -eq 0) {
+        try {
+            $mg = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Cryptography" -Name "MachineGuid" -ErrorAction SilentlyContinue
+            if ($null -ne $mg -and $null -ne $mg.MachineGuid) {
+                $seedParts += "MG:$($mg.MachineGuid.ToString().Trim().ToUpperInvariant())"
+            }
+        } catch {}
+    }
+    if ($seedParts.Count -eq 0) {
+        $seedParts += "HOST:$($env:COMPUTERNAME.ToUpperInvariant())"
+    }
+
+    # Hitung SHA-256 -> ambil 12 karakter hex -> format PC-XXXX-XXXX-XXXX
+    $rawSeed  = $seedParts -join "|"
+    $deviceId = "PC-0000-0000-0000"
+    try {
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $bytes = [System.Text.Encoding]::UTF8.GetBytes($rawSeed)
+        $hashBytes = $sha.ComputeHash($bytes)
+        $sha.Dispose()
+        $hex = ([System.BitConverter]::ToString($hashBytes) -replace "-", "").Substring(0, 12).ToUpperInvariant()
+        $deviceId = "PC-{0}-{1}-{2}" -f $hex.Substring(0, 4), $hex.Substring(4, 4), $hex.Substring(8, 4)
+    } catch {}
+
+    # 5. Total RAM (GB) - info spesifikasi saja (tidak masuk hash ID)
+    $ramText = "-"
+    try {
+        $csObj = $ComputerSystem
+        if ($null -eq $csObj) {
+            $csObj = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction SilentlyContinue
+        }
+        if ($null -ne $csObj -and $null -ne $csObj.TotalPhysicalMemory) {
+            $gb = [math]::Round(([double]$csObj.TotalPhysicalMemory / 1GB), 1)
+            if ($gb -ge 1 -and ([math]::Abs($gb - [math]::Round($gb)) -lt 0.15)) {
+                $ramText = "{0} GB" -f ([int][math]::Round($gb))
+            } else {
+                $ramText = "{0} GB" -f $gb
+            }
+        }
+    } catch {}
+
+    # 6. Kapasitas Disk C:
+    $diskText = "-"
+    try {
+        $diskC = Get-CimInstance -ClassName Win32_LogicalDisk -Filter "DeviceID='C:'" -ErrorAction SilentlyContinue
+        if ($null -ne $diskC -and $null -ne $diskC.Size -and $diskC.Size -gt 0) {
+            $freeGb  = [int][math]::Round(([double]$diskC.FreeSpace / 1GB))
+            $totalGb = [int][math]::Round(([double]$diskC.Size / 1GB))
+            $diskText = "{0}/{1} GB bebas" -f $freeGb, $totalGb
+        }
+    } catch {}
+
+    # 7. IP & MAC Adapter Jaringan Utama (prioritas adapter aktif dengan Default Gateway)
+    $primaryIp  = "-"
+    $primaryMac = "-"
+    try {
+        $nics = @(Get-CimInstance -ClassName Win32_NetworkAdapterConfiguration -Filter "IPEnabled=TRUE" -ErrorAction SilentlyContinue)
+        $selectedNic = $nics | Where-Object { $null -ne $_.DefaultIPGateway -and $_.DefaultIPGateway.Count -gt 0 } | Select-Object -First 1
+        if ($null -eq $selectedNic) {
+            $selectedNic = $nics | Where-Object {
+                $null -ne $_.IPAddress -and (@($_.IPAddress | Where-Object { $_ -match "^\d+\.\d+\.\d+\.\d+$" -and $_ -ne "127.0.0.1" -and $_ -notlike "169.254.*" }).Count -gt 0)
+            } | Select-Object -First 1
+        }
+        if ($null -ne $selectedNic) {
+            $ipv4 = @($selectedNic.IPAddress | Where-Object { $_ -match "^\d+\.\d+\.\d+\.\d+$" }) | Select-Object -First 1
+            if ($null -ne $ipv4) { $primaryIp = $ipv4 }
+            if ($null -ne $selectedNic.MACAddress -and $selectedNic.MACAddress -ne "") {
+                $primaryMac = $selectedNic.MACAddress.ToString().ToUpperInvariant()
+            }
+        }
+    } catch {}
+
+    return New-Object PSObject -Property @{
+        DeviceId     = $deviceId
+        SmbiosUuid   = $uuid
+        CpuSummary   = $cpuName
+        RamText      = $ramText
+        DiskCSummary = $diskText
+        PrimaryIp    = $primaryIp
+        PrimaryMac   = $primaryMac
+    }
+}
+
+# ==============================================================================
 # FUNGSI DETEKSI LINGKUNGAN SISTEM (EDITION-AWARE & VIRTUALBOX-AWARE)
 # ==============================================================================
 function Get-SystemEnvironmentInfo {
@@ -208,9 +363,18 @@ function Get-SystemEnvironmentInfo {
         $isVirtualBox = $true
     }
 
+    $hwInfo = Get-HardwareFingerprintInfo -ComputerSystem $cs
+
     return New-Object PSObject -Property @{
         ComputerName    = $env:COMPUTERNAME
         CurrentUser     = $env:USERNAME
+        DeviceId        = $hwInfo.DeviceId
+        SmbiosUuid      = $hwInfo.SmbiosUuid
+        CpuSummary      = $hwInfo.CpuSummary
+        RamText         = $hwInfo.RamText
+        DiskCSummary    = $hwInfo.DiskCSummary
+        PrimaryIp       = $hwInfo.PrimaryIp
+        PrimaryMac      = $hwInfo.PrimaryMac
         OsFamily        = $osFamily
         ProductName     = $productName
         BuildNumber     = $buildNumber
@@ -1130,7 +1294,8 @@ function Invoke-HardeningAll {
 
     # 1. Validasi sistem & edisi Windows
     $sysInfo = Get-SystemEnvironmentInfo
-    Write-HardeningLog "Komputer  : $($sysInfo.ComputerName) | User: $($sysInfo.CurrentUser)" "INFO" $Callback
+    Write-HardeningLog "Komputer  : $($sysInfo.ComputerName) | Device ID: $($sysInfo.DeviceId) | User: $($sysInfo.CurrentUser)" "INFO" $Callback
+    Write-HardeningLog "Hardware  : CPU=$($sysInfo.CpuSummary) | RAM=$($sysInfo.RamText) | Disk C=$($sysInfo.DiskCSummary) | IP=$($sysInfo.PrimaryIp) | MAC=$($sysInfo.PrimaryMac)" "INFO" $Callback
     Write-HardeningLog "Sistem OS : $($sysInfo.OsFamily) (Build $($sysInfo.BuildNumber)) | Edisi: $($sysInfo.EditionID) [$($sysInfo.EditionCategory)]" "INFO" $Callback
     if ($sysInfo.IsVirtualBox) {
         Write-HardeningLog "Lingkungan VirtualBox terdeteksi -> Mode aman VirtualBox aktif (Guest Additions & jaringan tetap terlindungi)." "INFO" $Callback
