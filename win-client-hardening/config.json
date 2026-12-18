@@ -26,7 +26,7 @@
     "ensure_admin_user_exists": true,
     "username": "ITAdmin",
     "full_name": "IT Administrator",
-    "description": "Akun Administrator khusus tim IT / teknisi (terpisah dari akun bawaan VM)",
+    "description": "Akun Administrator khusus tim IT",
     "password_never_expires": true,
     "user_cannot_change_password": false,
     "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. Toolkit meminta input password secara interaktif (SecureString) saat akun belum ada."
@@ -35,7 +35,7 @@
     "ensure_operator_user_exists": true,
     "username": "Operator",
     "full_name": "Operator Kantor",
-    "description": "Akun standar operator harian (dilarang instalasi aplikasi)",
+    "description": "Akun standar operator harian kantor",
     "password_never_expires": true,
     "user_cannot_change_password": false,
     "enforce_standard_user_only": true,

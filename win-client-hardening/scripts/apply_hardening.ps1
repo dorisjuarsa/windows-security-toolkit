@@ -187,6 +187,7 @@ function Get-HardwareFingerprintInfo {
             }
             if ($null -ne $cpu.Name) {
                 $cleanName = $cpu.Name.ToString() -replace "\(R\)|\(TM\)|CPU|@\s*[\d\.]+GHz", ""
+                $cleanName = $cleanName -replace "\s+with\s+.*$", ""
                 $cleanName = ($cleanName -replace "\s+", " ").Trim()
                 if ($cleanName.Length -gt 28) { $cleanName = $cleanName.Substring(0, 28).Trim() }
                 $cores = if ($null -ne $cpu.NumberOfCores) { " ($($cpu.NumberOfCores)C)" } else { "" }
@@ -653,11 +654,16 @@ function Invoke-AdminAccountProvisioning {
         }
 
         try {
+            # Batas resmi parameter -Description pada New-LocalUser adalah maksimal 48 karakter
+            $admDesc = ""
+            if ($null -ne $admCfg.description) { $admDesc = $admCfg.description.ToString().Trim() }
+            if ($admDesc.Length -gt 48) { $admDesc = $admDesc.Substring(0, 48).Trim() }
+
             $params = @{
                 Name                     = $targetAdmin
                 Password                 = $secPass
                 FullName                 = $admCfg.full_name
-                Description              = $admCfg.description
+                Description              = $admDesc
                 PasswordNeverExpires     = [bool]$admCfg.password_never_expires
                 UserMayNotChangePassword = [bool]$admCfg.user_cannot_change_password
             }
@@ -721,11 +727,16 @@ function Invoke-OperatorAccountHardening {
 
                 if ($null -ne $secPass) {
                     try {
+                        # Batas resmi parameter -Description pada New-LocalUser adalah maksimal 48 karakter
+                        $opDesc = ""
+                        if ($null -ne $opCfg.description) { $opDesc = $opCfg.description.ToString().Trim() }
+                        if ($opDesc.Length -gt 48) { $opDesc = $opDesc.Substring(0, 48).Trim() }
+
                         $params = @{
                             Name                     = $targetUser
                             Password                 = $secPass
                             FullName                 = $opCfg.full_name
-                            Description              = $opCfg.description
+                            Description              = $opDesc
                             PasswordNeverExpires     = [bool]$opCfg.password_never_expires
                             UserMayNotChangePassword = [bool]$opCfg.user_cannot_change_password
                         }
@@ -923,7 +934,14 @@ function Invoke-RansomwareAndScriptHardening {
                 Set-ExecutionPolicy -ExecutionPolicy $pol -Scope LocalMachine -Force -ErrorAction Stop
                 Write-HardeningLog "PowerShell ExecutionPolicy LocalMachine diatur ke '$pol'." "OK" $Callback
             } catch {
-                Write-HardeningLog "ExecutionPolicy tidak diubah (mungkin dikelola GPO domain/lebih tinggi): $($_.Exception.Message)" "WARN" $Callback
+                # Saat dijalankan lewat .bat (-ExecutionPolicy Bypass), PowerShell tetap menulis LocalMachine
+                # namun melempar PSSecurityException karena scope Process aktif. Cek apakah LocalMachine sudah berubah.
+                $currentLm = Get-ExecutionPolicy -Scope LocalMachine -ErrorAction SilentlyContinue
+                if ($currentLm -eq $pol) {
+                    Write-HardeningLog "PowerShell ExecutionPolicy LocalMachine diatur ke '$pol' (terverifikasi)." "OK" $Callback
+                } else {
+                    Write-HardeningLog "ExecutionPolicy tidak diubah (mungkin dikelola GPO domain/lebih tinggi): $($_.Exception.Message)" "WARN" $Callback
+                }
             }
         }
     }
