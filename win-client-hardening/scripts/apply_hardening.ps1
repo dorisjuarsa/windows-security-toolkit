@@ -809,6 +809,144 @@ function Invoke-OperatorAccountHardening {
             Write-HardeningLog "Kebijakan Windows Installer diterapkan (AlwaysInstallElevated=0, DisableMSI=1 untuk non-admin)." "OK" $Callback
         }
     }
+
+    # 4. Kebijakan khusus profil akun Operator (Blokir CMD, Blokir Regedit, Tampilkan Ekstensi File)
+    #    Hanya diterapkan pada hive Registry milik Operator (ITAdmin & Admin VM tetap bebas penuh!)
+    $doCmd  = ($opCfg.block_cmd_for_operator -eq $true)
+    $doReg  = ($opCfg.block_regedit_for_operator -eq $true)
+    $doExt  = ($opCfg.show_file_extensions_for_operator -eq $true)
+
+    if (($doCmd -or $doReg -or $doExt) -and $targetUser -ne "") {
+        if ($env:USERNAME -ieq $targetUser) {
+            Write-HardeningLog "Keamanan: Anda sedang login sebagai '$targetUser'. Pembatasan CMD/Regedit dilewati agar tidak memblokir sesi aktif." "WARN" $Callback
+        } elseif ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Terapkan kebijakan khusus hive profil '$targetUser': DisableCMD=$doCmd, DisableRegistryTools=$doReg, HideFileExt=0 ($doExt)." "SIMULASI" $Callback
+        } else {
+            Invoke-OperatorUserHivePolicy -Username $targetUser -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -Callback $Callback
+        }
+    }
+}
+
+# ==============================================================================
+# FUNGSI BANTU TERAPKAN KEBIJAKAN KHUSUS HIVE PROFIL OPERATOR (NTUSER.DAT / HKU)
+# ==============================================================================
+function Ensure-UserProfileExists {
+    param(
+        [string]$UserSid,
+        [string]$Username
+    )
+
+    $profListKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$UserSid"
+    if (Test-Path $profListKey) {
+        $pPath = (Get-ItemProperty -Path $profListKey -Name "ProfileImagePath" -ErrorAction SilentlyContinue).ProfileImagePath
+        if ($null -ne $pPath -and (Test-Path (Join-Path $pPath "NTUSER.DAT"))) {
+            return $pPath
+        }
+    }
+
+    # Panggil API resmi Windows userenv.dll CreateProfile agar folder profil & NTUSER.DAT terbuat
+    # meskipun akun Operator belum pernah login sekali pun
+    if (-not ("WchUserEnvNative" -as [type])) {
+        $pinvoke = @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class WchUserEnvNative {
+    [DllImport("userenv.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int CreateProfile(
+        string pszUserSid,
+        string pszUserName,
+        [Out] StringBuilder pszProfilePath,
+        uint cchProfilePath
+    );
+}
+"@
+        Add-Type -TypeDefinition $pinvoke -ErrorAction SilentlyContinue
+    }
+
+    $sb = New-Object System.Text.StringBuilder(260)
+    $hr = [WchUserEnvNative]::CreateProfile($UserSid, $Username, $sb, [uint32]$sb.Capacity)
+    if ($hr -eq 0 -and $sb.Length -gt 0) {
+        return $sb.ToString()
+    }
+
+    # Cek ulang ProfileList jika profil baru saja terbuat
+    if (Test-Path $profListKey) {
+        return (Get-ItemProperty -Path $profListKey -Name "ProfileImagePath" -ErrorAction SilentlyContinue).ProfileImagePath
+    }
+    return ""
+}
+
+function Invoke-OperatorUserHivePolicy {
+    param(
+        [string]$Username,
+        [switch]$BlockCmd,
+        [switch]$BlockRegedit,
+        [switch]$ShowFileExt,
+        [scriptblock]$Callback = $null
+    )
+
+    $uObj = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
+    if ($null -eq $uObj) {
+        Write-HardeningLog "Profil akun '$Username' belum ditemukan di sistem. Kebijakan CMD/Regedit dilewati." "WARN" $Callback
+        return
+    }
+
+    $sidStr       = $uObj.SID.Value
+    $loadedPath   = "Registry::HKEY_USERS\$sidStr"
+    $tempMountKey = "HKU\WCH_TempOp"
+    $mountedTemp  = $false
+    $hiveRoot     = ""
+
+    try {
+        if (Test-Path $loadedPath) {
+            $hiveRoot = $loadedPath
+        } else {
+            $profDir = Ensure-UserProfileExists -UserSid $sidStr -Username $Username
+            $ntUser  = if ($profDir -ne "") { Join-Path $profDir "NTUSER.DAT" } else { "" }
+            if ($ntUser -eq "" -or -not (Test-Path $ntUser)) {
+                Write-HardeningLog "NTUSER.DAT milik '$Username' tidak dapat dimuat. Login sekali sebagai '$Username' lalu jalankan ulang modul Akun." "WARN" $Callback
+                return
+            }
+            $loadProc = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, $ntUser) -Wait -PassThru -WindowStyle Hidden
+            if ($loadProc.ExitCode -ne 0) {
+                Write-HardeningLog "Gagal mount hive NTUSER.DAT milik '$Username' (ExitCode=$($loadProc.ExitCode))." "WARN" $Callback
+                return
+            }
+            $mountedTemp = $true
+            $hiveRoot = "Registry::HKEY_USERS\WCH_TempOp"
+        }
+
+        if ($BlockCmd) {
+            $cmdPol = Join-Path $hiveRoot "Software\Policies\Microsoft\Windows\System"
+            if (-not (Test-Path $cmdPol)) { New-Item -Path $cmdPol -Force | Out-Null }
+            # DisableCMD = 1 -> Blokir Command Prompt interaktif (skrip .bat sistem tetap bisa jalan bila diperlukan)
+            Set-ItemProperty -Path $cmdPol -Name "DisableCMD" -Value 1 -Type DWord -Force
+        }
+
+        if ($BlockRegedit) {
+            $regPol = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Policies\System"
+            if (-not (Test-Path $regPol)) { New-Item -Path $regPol -Force | Out-Null }
+            Set-ItemProperty -Path $regPol -Name "DisableRegistryTools" -Value 1 -Type DWord -Force
+        }
+
+        if ($ShowFileExt) {
+            $advPol = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+            if (-not (Test-Path $advPol)) { New-Item -Path $advPol -Force | Out-Null }
+            Set-ItemProperty -Path $advPol -Name "HideFileExt" -Value 0 -Type DWord -Force
+        }
+
+        Write-HardeningLog "Kebijakan khusus profil '$Username' diterapkan (Blokir CMD=$BlockCmd, Blokir Regedit=$BlockRegedit, Tampilkan Ekstensi=$ShowFileExt). Akun ITAdmin tetap bebas." "OK" $Callback
+    } catch {
+        Write-HardeningLog "Gagal menerapkan kebijakan profil '$Username': $($_.Exception.Message)" "WARN" $Callback
+    } finally {
+        if ($mountedTemp) {
+            [GC]::Collect()
+            [GC]::WaitForPendingFinalizers()
+            Start-Sleep -Milliseconds 300
+            Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -WindowStyle Hidden | Out-Null
+        }
+    }
 }
 
 # ==============================================================================
@@ -942,6 +1080,98 @@ function Invoke-RansomwareAndScriptHardening {
                 } else {
                     Write-HardeningLog "ExecutionPolicy tidak diubah (mungkin dikelola GPO domain/lebih tinggi): $($_.Exception.Message)" "WARN" $Callback
                 }
+            }
+        }
+    }
+
+    # 7. Software Restriction Policies (SRP): Blokir eksekusi .exe/.bat/.cmd/.ps1/.msi dari Downloads/Desktop/AppData/Temp
+    #    KHUSUS untuk pengguna non-Admin (PolicyScope = 1), sambil tetap menjaga shortcut .lnk tetap bekerja normal!
+    if ($rs.block_user_folder_exe_srp -eq $true) {
+        $srpRoot  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers"
+        $srpPaths = Join-Path $srpRoot "0\Paths"
+
+        $blockedFolders = @(
+            @{ Guid = "{b1000001-0000-4000-8000-000000000001}"; Path = "%USERPROFILE%\Downloads\*";      Desc = "WCH: Blokir eksekusi di Downloads" },
+            @{ Guid = "{b1000001-0000-4000-8000-000000000002}"; Path = "%USERPROFILE%\Downloads\*\*";    Desc = "WCH: Blokir eksekusi di subfolder Downloads" },
+            @{ Guid = "{b1000001-0000-4000-8000-000000000003}"; Path = "%USERPROFILE%\Desktop\*";        Desc = "WCH: Blokir eksekusi langsung di Desktop" },
+            @{ Guid = "{b1000001-0000-4000-8000-000000000004}"; Path = "%LOCALAPPDATA%\*";               Desc = "WCH: Blokir aplikasi portable di LocalAppData" },
+            @{ Guid = "{b1000001-0000-4000-8000-000000000005}"; Path = "%LOCALAPPDATA%\*\*";             Desc = "WCH: Blokir aplikasi user-scope di subfolder LocalAppData" },
+            @{ Guid = "{b1000001-0000-4000-8000-000000000006}"; Path = "%LOCALAPPDATA%\Temp\*";          Desc = "WCH: Blokir eksekusi di folder Temp" },
+            @{ Guid = "{b1000001-0000-4000-8000-000000000007}"; Path = "%APPDATA%\*";                    Desc = "WCH: Blokir aplikasi portable di AppData Roaming" },
+            @{ Guid = "{b1000001-0000-4000-8000-000000000008}"; Path = "%APPDATA%\*\*";                  Desc = "WCH: Blokir aplikasi user-scope di subfolder AppData Roaming" }
+        )
+
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Terapkan SRP (PolicyScope=1 khusus non-Admin): blokir .exe/.msi/.bat/.cmd/.ps1 di Downloads, Desktop, AppData, Temp (shortcut .lnk & C:\Program Files tetap normal)." "SIMULASI" $Callback
+        } else {
+            try {
+                if (-not (Test-Path $srpRoot))  { New-Item -Path $srpRoot  -Force | Out-Null }
+                if (-not (Test-Path $srpPaths)) { New-Item -Path $srpPaths -Force | Out-Null }
+
+                # DefaultLevel = 262144 (Unrestricted) agar Program Files & Windows tetap berjalan normal
+                # PolicyScope  = 1 -> HANYA berlaku untuk non-Administrator (ITAdmin tetap bebas!)
+                Set-ItemProperty -Path $srpRoot -Name "DefaultLevel"        -Value 262144 -Type DWord -Force
+                Set-ItemProperty -Path $srpRoot -Name "PolicyScope"         -Value 1      -Type DWord -Force
+                Set-ItemProperty -Path $srpRoot -Name "TransparentEnabled"  -Value 1      -Type DWord -Force
+                Set-ItemProperty -Path $srpRoot -Name "AuthenticodeEnabled" -Value 0      -Type DWord -Force
+
+                # Sengaja TIDAK memasukkan 'LNK' dan 'URL' agar shortcut Desktop & Start Menu tetap berjalan normal
+                $execTypes = @(
+                    "ADE","ADP","BAS","BAT","CHM","CMD","COM","CPL","CRT","EXE","HLP","HTA",
+                    "INF","INS","ISP","JS","JSE","MDB","MDE","MSC","MSI","MSP","MST","OCX",
+                    "PCD","PIF","PS1","REG","SCR","SHS","VB","VBE","VBS","WSC","WSF","WSH"
+                )
+                Set-ItemProperty -Path $srpRoot -Name "ExecutableTypes" -Value $execTypes -Type MultiString -Force
+
+                foreach ($bf in $blockedFolders) {
+                    $ruleKey = Join-Path $srpPaths $bf.Guid
+                    if (-not (Test-Path $ruleKey)) { New-Item -Path $ruleKey -Force | Out-Null }
+                    Set-ItemProperty -Path $ruleKey -Name "ItemData"    -Value $bf.Path -Type ExpandString -Force
+                    Set-ItemProperty -Path $ruleKey -Name "SaferFlags"  -Value 0        -Type DWord -Force
+                    Set-ItemProperty -Path $ruleKey -Name "Description" -Value $bf.Desc -Type String -Force
+                }
+                Write-HardeningLog "Blokir eksekusi .exe/skrip di Downloads, Desktop, AppData & Temp (SRP Non-Admin) berhasil diterapkan (shortcut .lnk & aplikasi Program Files tetap normal)." "OK" $Callback
+            } catch {
+                Write-HardeningLog "Gagal menerapkan SRP folder user: $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+
+    # 8. Kunci Layar Otomatis saat Idle (Auto Screen Lock)
+    $lockSecs = 0
+    if ($null -ne $rs.screen_lock_timeout_seconds) {
+        $lockSecs = [int]$rs.screen_lock_timeout_seconds
+    }
+    if ($lockSecs -gt 0) {
+        $sysPol = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
+        $mins   = [math]::Round($lockSecs / 60, 1)
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Set Auto Screen Lock (InactivityTimeoutSecs = $lockSecs detik / $mins menit)" "SIMULASI" $Callback
+        } else {
+            try {
+                if (-not (Test-Path $sysPol)) { New-Item -Path $sysPol -Force | Out-Null }
+                Set-ItemProperty -Path $sysPol -Name "InactivityTimeoutSecs" -Value $lockSecs -Type DWord -Force
+                Write-HardeningLog "Auto Screen Lock diatur ke $lockSecs detik ($mins menit idle otomatis terkunci)." "OK" $Callback
+            } catch {
+                Write-HardeningLog "Gagal mengatur Auto Screen Lock: $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    }
+
+    # 9. Kunci Folder Toolkit dengan NTFS ACL (Hanya SYSTEM & Administrators; Operator dilarang baca/ubah)
+    if ($rs.lock_toolkit_folder_acl -eq $true) {
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Kunci NTFS ACL folder '$script:ToolkitRoot' hanya untuk SYSTEM & Administrators (Operator: Access Denied)." "SIMULASI" $Callback
+        } else {
+            try {
+                & icacls.exe $script:ToolkitRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" /grant:r "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    Write-HardeningLog "Folder toolkit '$script:ToolkitRoot' dikunci dengan NTFS ACL (hanya SYSTEM & Administrators; Operator tidak bisa mengakses)." "OK" $Callback
+                } else {
+                    Write-HardeningLog "Peringatan saat mengunci ACL folder toolkit (icacls ExitCode=$LASTEXITCODE)." "WARN" $Callback
+                }
+            } catch {
+                Write-HardeningLog "Gagal mengunci ACL folder toolkit: $($_.Exception.Message)" "WARN" $Callback
             }
         }
     }
@@ -1386,17 +1616,21 @@ function Invoke-HardeningAll {
         Write-HardeningLog "Modul Windows Firewall dilewati." "INFO" $Callback
     }
 
-    # 4. Modul USB Storage (memanggil fungsi dari usb_control.ps1)
+    # 4. Modul USB Storage & Transfer File HP/MTP (memanggil fungsi dari usb_control.ps1)
     $script:ActiveHardeningCallback = $Callback
     if ($mods.enable_usb_control -eq $true -and ($SkipModules -notcontains "usb")) {
-        Write-HardeningLog "Modul: Kontrol USB Storage" "SECTION" $Callback
+        Write-HardeningLog "Modul: Kontrol USB Storage & Transfer File HP (MTP/WPD)" "SECTION" $Callback
         $usbMode = $config.usb_storage.mode
         if ($OverrideUsbMode -ne "") { $usbMode = $OverrideUsbMode }
+        $blockMtp = $true
+        if ($null -ne $config.usb_storage.block_wpd_mobile_mtp) {
+            $blockMtp = [bool]$config.usb_storage.block_wpd_mobile_mtp
+        }
         $usbLogBridge = {
             param($msg, $lvl)
             Write-HardeningLog -Message $msg -Level $lvl -Callback $script:ActiveHardeningCallback
         }
-        Set-UsbStoragePolicy -Mode $usbMode -DryRun:$DryRun -LogCallback $usbLogBridge | Out-Null
+        Set-UsbStoragePolicy -Mode $usbMode -BlockMobileMtp:$blockMtp -DryRun:$DryRun -LogCallback $usbLogBridge | Out-Null
     } else {
         Write-HardeningLog "Modul Kontrol USB Storage dilewati." "INFO" $Callback
     }

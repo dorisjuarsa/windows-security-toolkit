@@ -14,9 +14,11 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
    - **Aman untuk master clone VirtualBox:** Akun pribadi bawaan VM yang sedang Anda pakai login **tidak disentuh/tidak diubah**.
    - Otomatis membuat akun **`ITAdmin`** (tampilan `IT Administrator`, grup `Administrators`) dan akun **`Operator`** (tampilan `Operator Kantor`, grup `Users` / Standard User) dengan deteksi SID grup lokal (aman untuk Windows EN & ID).
    - **Zero Hardcoded Password:** Tidak ada password yang ditulis di `.ps1` maupun `config.json`. Jika `ITAdmin` atau `Operator` belum ada, GUI memunculkan dialog input password bertanda bintang (`****`) dan CLI meminta input aman (`Read-Host -AsSecureString`).
-   - Menutup celah `AlwaysInstallElevated = 0` dan menerapkan `DisableMSI = 1` bagi pengguna non-admin, serta memperketat UAC di *Secure Desktop*.
-3. **Anti-Ransomware, Proteksi Skrip & Macro Office 2021**
+   - Menutup celah `AlwaysInstallElevated = 0`, menerapkan `DisableMSI = 1` bagi pengguna non-admin, memperketat UAC di *Secure Desktop*, serta memblokir **Command Prompt (`DisableCMD`)** & **Registry Editor (`DisableRegistryTools`)** + menampilkan ekstensi file khusus pada profil akun **`Operator`** (akun `ITAdmin` tetap bebas).
+3. **Anti-Ransomware, Blokir `.exe` Downloads/AppData (SRP), Auto Screen Lock & Kunci ACL**
    - Menonaktifkan **Windows Script Host (WSH)** untuk memblokir eksekusi `.vbs`, `.vbe`, `.js`, `.jse`, `.wsf`, `.wsh`.
+   - Menerapkan **Software Restriction Policies (SRP)** khusus non-Admin (`PolicyScope = 1`) untuk memblokir eksekusi `.exe`/`.msi`/`.bat`/`.cmd`/`.ps1` portable/unduhan di `Downloads`, `Desktop`, `AppData`, dan `Temp` (aplikasi resmi di `C:\Program Files` & shortcut `.lnk` tetap jalan normal).
+   - Mengaktifkan **Auto Screen Lock** setelah idle 10 menit (`InactivityTimeoutSecs = 600`) dan mengunci **NTFS ACL folder toolkit** hanya untuk `SYSTEM` & `Administrators` (`Operator` mendapat *Access Denied*).
    - Menonaktifkan **SMBv1**, **AutoRun/AutoPlay**, dan **LLMNR**; menampilkan ekstensi file di Explorer agar ekstensi ganda (`.pdf.exe`) mudah dikenali.
    - Menerapkan keamanan Macro & Protected View untuk **Microsoft Office 2021** (Word, Excel, PowerPoint): memblokir macro dari internet namun tetap mengizinkan macro lokal dengan notifikasi (`vbawarnings = 2`) agar file template Excel/Accurate tetap lancar.
    - Mengaktifkan **Windows Defender PUA Protection** & **Controlled Folder Access (CFA)** serta otomatis mendaftarkan *whitelist* aplikasi kantor (**Accurate**, **Office 2021**, **AnyDesk**).
@@ -25,10 +27,11 @@ Paket skrip *baseline security hardening* yang modular, kompatibel penuh dengan 
    - Memblokir port inbound **SMB 445** (mencegah penyebaran ransomware antar-PC), sambil mengizinkan port **Accurate Firebird (TCP 3050)** dan **AnyDesk (TCP/UDP 7070)**.
    - Mendukung daftar **Custom IP & Port Whitelist (`firewall.custom_rules`)** yang bisa ditambah/hapus langsung lewat GUI (tab **Firewall & OpenSSH**) maupun `config.local.json` (misal IP Server Ubuntu Samba, server database Accurate, printer jaringan, atau aplikasi internal).
    - Semua aturan buatan toolkit ditandai dengan grup `WinClientHardening` agar rollback sangat bersih.
-5. **Manajemen USB Storage Fleksibel (`Disable` / `ReadOnly` / `Enable`)**
-   - Mengontrol flashdisk & HDD eksternal melalui `USBSTOR`, `StorageDevicePolicies\WriteProtect`, dan `RemovableStorageDevices`.
+5. **Manajemen USB Storage & Transfer File HP/MTP Fleksibel (`Disable` / `ReadOnly` / `Enable`)**
+   - Mengontrol flashdisk & HDD eksternal melalui `USBSTOR`, `StorageDevicePolicies\WriteProtect`, dan `RemovableStorageDevices`, serta memblokir transfer file ke/dari HP Android/iPhone via kabel USB (**WPD/MTP**) sementara pengisian daya (*charging*) tetap berfungsi.
    - **Keyboard, mouse, printer, dan barcode scanner USB tetap berfungsi normal.**
-6. **Kebijakan Google Chrome (Registry Policy)**
+6. **Kebijakan Browser Google Chrome & Microsoft Edge (Registry Policy)**
+   - Otomatis menyelaraskan kebijakan yang sama ke **Google Chrome** dan **Microsoft Edge** (`apply_to_edge_also: true`) agar operator tidak bisa *bypass* lewat Edge bawaan Windows.
    - Mendukung mode `blacklist_specific` (default: blokir situs berisiko/medsos/file-sharing) maupun `whitelist_only` (blokir `*`, hanya izinkan `url_allowlist`).
    - Sudah berisi default `url_allowlist` untuk **Accurate Online**, **Office/Microsoft**, **AnyDesk**, **Pajak**, dan jaringan lokal (`192.168.*`, `10.*`).
    - Memblokir seluruh ekstensi tidak terdaftar (`*`), mengaktifkan Safe Browsing & Download Restrictions, serta menonaktifkan Incognito, Guest Mode, DevTools, dan Password Manager.

@@ -32,9 +32,10 @@ param(
 )
 
 # ==============================================================================
-# KONSTANTA REGISTRY CHROME POLICY
+# KONSTANTA REGISTRY CHROME & MICROSOFT EDGE POLICY
 # ==============================================================================
 $script:ChromePolicyRoot = "HKLM:\SOFTWARE\Policies\Google\Chrome"
+$script:EdgePolicyRoot   = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
 
 # ==============================================================================
 # FUNGSI BANTU LOGGING INTERNAL
@@ -84,13 +85,15 @@ function Test-ChromeIsAdmin {
 # ==============================================================================
 function Set-ChromeRegistryStringList {
     param(
+        [string]$RootPath = "",
         [string]$SubKeyName,
         [array]$Items,
         [switch]$DryRun,
         [scriptblock]$LogCallback = $null
     )
 
-    $targetPath = Join-Path $script:ChromePolicyRoot $SubKeyName
+    if ($RootPath -eq "") { $RootPath = $script:ChromePolicyRoot }
+    $targetPath = Join-Path $RootPath $SubKeyName
 
     if ($DryRun) {
         $count = 0
@@ -188,8 +191,11 @@ function Get-ChromePolicyStatus {
         }
     }
 
+    $edgeConfigured = (Test-Path $script:EdgePolicyRoot)
+
     return New-Object PSObject -Property @{
         IsConfigured     = $isConfigured
+        EdgeConfigured   = $edgeConfigured
         ModeLabel        = $modeDetected
         BlocklistCount   = $blockCount
         AllowlistCount   = $allowCount
@@ -323,7 +329,47 @@ function Set-ChromePolicy {
         }
 
         Write-ChromeLog "Kebijakan Google Chrome BERHASIL diterapkan (URLBlocklist=$($blockList.Count), URLAllowlist=$($allowList.Count), ExtAllow=$($extAllowList.Count))." "OK" $LogCallback
-        Write-ChromeLog "Tips: Buka 'chrome://policy' di Google Chrome lalu klik 'Reload policies' untuk memverifikasi." "INFO" $LogCallback
+
+        # 4. Terapkan kebijakan yang sama ke Microsoft Edge agar operator tidak bypass lewat Edge bawaan Windows
+        $applyEdge = $true
+        if ($null -ne $ChromeConfig.apply_to_edge_also) {
+            $applyEdge = [bool]$ChromeConfig.apply_to_edge_also
+        }
+        if ($applyEdge) {
+            Write-ChromeLog "Menyelaraskan kebijakan yang sama ke Microsoft Edge ($script:EdgePolicyRoot)..." "INFO" $LogCallback
+            if (-not $DryRun) {
+                if (-not (Test-Path $script:EdgePolicyRoot)) {
+                    New-Item -Path $script:EdgePolicyRoot -Force | Out-Null
+                }
+            } else {
+                Write-ChromeLog "[SIMULASI] Pastikan key $script:EdgePolicyRoot tersedia." "SIMULASI" $LogCallback
+            }
+
+            Set-ChromeRegistryStringList -RootPath $script:EdgePolicyRoot -SubKeyName "URLBlocklist" -Items $blockList -DryRun:$DryRun -LogCallback $LogCallback
+            Set-ChromeRegistryStringList -RootPath $script:EdgePolicyRoot -SubKeyName "URLAllowlist" -Items $allowList -DryRun:$DryRun -LogCallback $LogCallback
+            Set-ChromeRegistryStringList -RootPath $script:EdgePolicyRoot -SubKeyName "ExtensionInstallBlocklist" -Items $extBlockList -DryRun:$DryRun -LogCallback $LogCallback
+            Set-ChromeRegistryStringList -RootPath $script:EdgePolicyRoot -SubKeyName "ExtensionInstallAllowlist" -Items $extAllowList -DryRun:$DryRun -LogCallback $LogCallback
+
+            $edgeDwords = @{
+                "SmartScreenEnabled"         = 1
+                "DownloadRestrictions"       = if ($null -ne $ChromeConfig.download_restrictions) { [int]$ChromeConfig.download_restrictions } else { 2 }
+                "InPrivateModeAvailability"  = if ($ChromeConfig.disable_incognito -eq $true) { 1 } else { 0 }
+                "BrowserGuestModeEnabled"    = if ($ChromeConfig.disable_guest_mode -eq $true) { 0 } else { 1 }
+                "DeveloperToolsAvailability" = if ($ChromeConfig.disable_developer_tools -eq $true) { 2 } else { 1 }
+                "PasswordManagerEnabled"     = if ($ChromeConfig.disable_password_manager -eq $true) { 0 } else { 1 }
+            }
+            foreach ($ep in $edgeDwords.Keys) {
+                $ev = $edgeDwords[$ep]
+                if ($DryRun) {
+                    Write-ChromeLog "[SIMULASI] Set Edge Policy $ep = $ev" "SIMULASI" $LogCallback
+                } else {
+                    Set-ItemProperty -Path $script:EdgePolicyRoot -Name $ep -Value $ev -Type DWord -Force
+                }
+            }
+            Write-ChromeLog "Kebijakan Microsoft Edge BERHASIL diselaraskan (cek via 'edge://policy')." "OK" $LogCallback
+        }
+
+        Write-ChromeLog "Tips: Buka 'chrome://policy' & 'edge://policy' lalu klik 'Reload policies' untuk memverifikasi." "INFO" $LogCallback
         return $true
     } catch {
         Write-ChromeLog "Gagal menerapkan kebijakan Google Chrome: $($_.Exception.Message)" "ERROR" $LogCallback
@@ -353,18 +399,23 @@ function Reset-ChromePolicy {
     }
 
     try {
-        if (-not (Test-Path $script:ChromePolicyRoot)) {
-            Write-ChromeLog "Tidak ditemukan kebijakan Google Chrome di Registry (sudah bersih)." "INFO" $LogCallback
+        $hasChrome = Test-Path $script:ChromePolicyRoot
+        $hasEdge   = Test-Path $script:EdgePolicyRoot
+
+        if (-not $hasChrome -and -not $hasEdge) {
+            Write-ChromeLog "Tidak ditemukan kebijakan Google Chrome maupun Microsoft Edge di Registry (sudah bersih)." "INFO" $LogCallback
             return $true
         }
 
         if ($DryRun) {
-            Write-ChromeLog "[SIMULASI] Hapus seluruh key $script:ChromePolicyRoot" "SIMULASI" $LogCallback
+            if ($hasChrome) { Write-ChromeLog "[SIMULASI] Hapus seluruh key $script:ChromePolicyRoot" "SIMULASI" $LogCallback }
+            if ($hasEdge)   { Write-ChromeLog "[SIMULASI] Hapus seluruh key $script:EdgePolicyRoot" "SIMULASI" $LogCallback }
             return $true
         }
 
-        Remove-Item -Path $script:ChromePolicyRoot -Recurse -Force
-        Write-ChromeLog "Kebijakan Google Chrome BERHASIL dikembalikan ke default (dihapus dari Registry)." "OK" $LogCallback
+        if ($hasChrome) { Remove-Item -Path $script:ChromePolicyRoot -Recurse -Force }
+        if ($hasEdge)   { Remove-Item -Path $script:EdgePolicyRoot   -Recurse -Force }
+        Write-ChromeLog "Kebijakan Google Chrome & Microsoft Edge BERHASIL dikembalikan ke default (dihapus dari Registry)." "OK" $LogCallback
         return $true
     } catch {
         Write-ChromeLog "Gagal mereset kebijakan Google Chrome: $($_.Exception.Message)" "ERROR" $LogCallback

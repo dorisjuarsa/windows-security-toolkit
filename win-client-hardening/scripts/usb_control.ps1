@@ -36,6 +36,11 @@ $script:StoragePolicyPath  = "HKLM:\SYSTEM\CurrentControlSet\Control\StorageDevi
 $script:RemovableBasePath  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices"
 $script:RemovableDiskGuid  = "{53f5630d-b6bf-11d0-94f2-00a0c91efb8b}"
 $script:RemovableDiskPath  = Join-Path $script:RemovableBasePath $script:RemovableDiskGuid
+# GUID resmi Windows Portable Devices (WPD / MTP / PTP - transfer file HP Android/iPhone via kabel USB)
+$script:WpdMobileGuids     = @(
+    "{6AC27878-A6FA-4155-BA85-F98F491D4F33}",
+    "{F33FDC04-D1AC-4E8E-9A30-19BBD4B108AE}"
+)
 
 # ==============================================================================
 # FUNGSI BANTU LOGGING INTERNAL
@@ -151,6 +156,9 @@ function Set-UsbStoragePolicy {
         [string]$Mode,
 
         [Parameter(Mandatory = $false)]
+        [bool]$BlockMobileMtp = $true,
+
+        [Parameter(Mandatory = $false)]
         [switch]$DryRun,
 
         [Parameter(Mandatory = $false)]
@@ -170,6 +178,9 @@ function Set-UsbStoragePolicy {
                 if ($DryRun) {
                     Write-UsbLog "[SIMULASI] Set $script:UsbStorPath\Start = 4 (Disabled)" "SIMULASI" $LogCallback
                     Write-UsbLog "[SIMULASI] Set $script:RemovableDiskPath Deny_Read = 1, Deny_Write = 1" "SIMULASI" $LogCallback
+                    if ($BlockMobileMtp) {
+                        Write-UsbLog "[SIMULASI] Blokir transfer file HP via kabel USB (WPD/MTP Deny_Read=1, Deny_Write=1; charging tetap bisa)" "SIMULASI" $LogCallback
+                    }
                     return $true
                 }
 
@@ -186,7 +197,18 @@ function Set-UsbStoragePolicy {
                 Set-ItemProperty -Path $script:RemovableDiskPath -Name "Deny_Read"  -Value 1 -Type DWord -Force
                 Set-ItemProperty -Path $script:RemovableDiskPath -Name "Deny_Write" -Value 1 -Type DWord -Force
 
-                # 3. Bersihkan WriteProtect agar tidak bentrok dengan mode Disable
+                # 3. Blokir transfer file ke/dari HP Android/iPhone (WPD/MTP) - charging USB tetap normal
+                if ($BlockMobileMtp) {
+                    foreach ($wpdGuid in $script:WpdMobileGuids) {
+                        $wpdPath = Join-Path $script:RemovableBasePath $wpdGuid
+                        if (-not (Test-Path $wpdPath)) { New-Item -Path $wpdPath -Force | Out-Null }
+                        Set-ItemProperty -Path $wpdPath -Name "Deny_Read"  -Value 1 -Type DWord -Force
+                        Set-ItemProperty -Path $wpdPath -Name "Deny_Write" -Value 1 -Type DWord -Force
+                    }
+                    Write-UsbLog "Transfer file HP via kabel USB (WPD/MTP) ikut diblokir (charging tetap normal)." "OK" $LogCallback
+                }
+
+                # 4. Bersihkan WriteProtect agar tidak bentrok dengan mode Disable
                 if (Test-Path $script:StoragePolicyPath) {
                     Remove-ItemProperty -Path $script:StoragePolicyPath -Name "WriteProtect" -ErrorAction SilentlyContinue
                 }
@@ -218,12 +240,21 @@ function Set-UsbStoragePolicy {
                 }
                 Set-ItemProperty -Path $script:StoragePolicyPath -Name "WriteProtect" -Value 1 -Type DWord -Force
 
-                # 3. Terapkan policy Deny_Write saja pada RemovableStorageDevices
+                # 3. Terapkan policy Deny_Write saja pada RemovableStorageDevices (& WPD/MTP jika aktif)
                 if (-not (Test-Path $script:RemovableDiskPath)) {
                     New-Item -Path $script:RemovableDiskPath -Force | Out-Null
                 }
                 Set-ItemProperty -Path $script:RemovableDiskPath -Name "Deny_Read"  -Value 0 -Type DWord -Force
                 Set-ItemProperty -Path $script:RemovableDiskPath -Name "Deny_Write" -Value 1 -Type DWord -Force
+
+                if ($BlockMobileMtp) {
+                    foreach ($wpdGuid in $script:WpdMobileGuids) {
+                        $wpdPath = Join-Path $script:RemovableBasePath $wpdGuid
+                        if (-not (Test-Path $wpdPath)) { New-Item -Path $wpdPath -Force | Out-Null }
+                        Set-ItemProperty -Path $wpdPath -Name "Deny_Read"  -Value 0 -Type DWord -Force
+                        Set-ItemProperty -Path $wpdPath -Name "Deny_Write" -Value 1 -Type DWord -Force
+                    }
+                }
 
                 Write-UsbLog "USB Storage BERHASIL diatur ke mode READ-ONLY." "OK" $LogCallback
                 Write-UsbLog "Catatan: Cabut & colok ulang flashdisk yang sedang terpasang agar proteksi tulis aktif." "INFO" $LogCallback
@@ -251,12 +282,18 @@ function Set-UsbStoragePolicy {
                     Remove-ItemProperty -Path $script:StoragePolicyPath -Name "WriteProtect" -ErrorAction SilentlyContinue
                 }
 
-                # 3. Hapus kebijakan RemovableStorageDevices yang dibuat toolkit
+                # 3. Hapus kebijakan RemovableStorageDevices & WPD/MTP yang dibuat toolkit
                 if (Test-Path $script:RemovableDiskPath) {
                     Remove-Item -Path $script:RemovableDiskPath -Recurse -Force -ErrorAction SilentlyContinue
                 }
+                foreach ($wpdGuid in $script:WpdMobileGuids) {
+                    $wpdPath = Join-Path $script:RemovableBasePath $wpdGuid
+                    if (Test-Path $wpdPath) {
+                        Remove-Item -Path $wpdPath -Recurse -Force -ErrorAction SilentlyContinue
+                    }
+                }
 
-                Write-UsbLog "USB Storage BERHASIL DIAKTIFKAN KEMBALI (Default Windows)." "OK" $LogCallback
+                Write-UsbLog "USB Storage & transfer file HP (WPD/MTP) BERHASIL DIAKTIFKAN KEMBALI (Default Windows)." "OK" $LogCallback
                 return $true
             }
         }

@@ -253,15 +253,16 @@ function New-ModuleCheckbox {
 }
 
 $m = $script:Config.modules
-$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Buat ITAdmin [Admin] & Operator [Standard] + Blokir MSI)" -Checked ([bool]$m.enable_operator_account_hardening)
-$chkOperator.Size = New-Object System.Drawing.Size(680, 24)
+$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (ITAdmin & Operator + Blokir MSI, CMD & Regedit untuk Operator)" -Checked ([bool]$m.enable_operator_account_hardening)
+$chkOperator.Size = New-Object System.Drawing.Size(760, 24)
 $chkUac        = New-ModuleCheckbox -X 18 -Y 58  -Text "2. Hardening UAC (Wajib password Admin di Secure Desktop)" -Checked ([bool]$m.enable_uac_hardening)
-$chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware & Skrip (Blokir WSH .vbs/.js, SMBv1, AutoRun, LLMNR)" -Checked ([bool]$m.enable_ransomware_script_protection)
+$chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware, Blokir .exe Downloads/AppData (SRP), Auto Screen Lock & Kunci ACL" -Checked ([bool]$m.enable_ransomware_script_protection)
+$chkRansomware.Size = New-Object System.Drawing.Size(780, 24)
 $chkOffice     = New-ModuleCheckbox -X 18 -Y 118 -Text "4. Keamanan Macro & Protected View Microsoft Office 2021" -Checked ([bool]$m.enable_office_macro_hardening)
 $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA + Whitelist (Accurate, Office 2021, AnyDesk)" -Checked ([bool]$m.enable_defender_cfa)
 $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blokir SMB 445 Inbound, Izinkan Accurate 3050 & AnyDesk 7070)" -Checked ([bool]$m.enable_firewall_hardening)
-$chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage (Flashdisk / HDD Eksternal):" -Checked ([bool]$m.enable_usb_control)
-$chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Google Chrome (URL & Ekstensi):" -Checked ([bool]$m.enable_chrome_policy)
+$chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & Transfer File HP/MTP (Mouse/Keyboard Aman):" -Checked ([bool]$m.enable_usb_control)
+$chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Google Chrome & Microsoft Edge (URL & Ekstensi):" -Checked ([bool]$m.enable_chrome_policy)
 $chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Admin IT via SSH - Hanya ITAdmin & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
 $chkSsh.Size   = New-Object System.Drawing.Size(780, 24)
 
@@ -961,10 +962,11 @@ function Update-DashboardStatus {
         $lblStatUsb.ForeColor = [System.Drawing.Color]::DarkOrange
     }
 
-    # 3. Chrome Policy
+    # 3. Chrome & Edge Policy
     $chrSt = Get-ChromePolicyStatus
     if ($chrSt.IsConfigured) {
-        $lblStatChrome.Text = "Aktif ($($chrSt.AllowlistCount) Allow)"
+        $edgeTag = if ($chrSt.EdgeConfigured) { "+Edge" } else { "" }
+        $lblStatChrome.Text = "Aktif$edgeTag ($($chrSt.AllowlistCount) Allow)"
         $lblStatChrome.ForeColor = [System.Drawing.Color]::DarkGreen
     } else {
         $lblStatChrome.Text = "Belum Diatur"
@@ -1550,13 +1552,17 @@ $btnRollback.Add_Click({
     }
 })
 
-# Aksi Cepat USB
+# Aksi Cepat USB (menghormati block_wpd_mobile_mtp dari config)
 $runQuickUsb = {
     param([string]$TargetMode)
     $tabs.SelectedTab = $tabLogs
     Set-ButtonsEnabled $false
     try {
-        $ok = Set-UsbStoragePolicy -Mode $TargetMode -DryRun:$chkDryRun.Checked -LogCallback $script:GuiLogCallback
+        $blockMtp = $true
+        if ($null -ne $script:Config.usb_storage -and $null -ne $script:Config.usb_storage.block_wpd_mobile_mtp) {
+            $blockMtp = [bool]$script:Config.usb_storage.block_wpd_mobile_mtp
+        }
+        $ok = Set-UsbStoragePolicy -Mode $TargetMode -BlockMobileMtp:$blockMtp -DryRun:$chkDryRun.Checked -LogCallback $script:GuiLogCallback
         Update-DashboardStatus
         if ($ok) {
             $cmbUsbModeMain.SelectedItem = $TargetMode

@@ -223,6 +223,37 @@ function Invoke-HardeningRollback {
         Write-RollbackLog "Kebijakan AutoRun, LLMNR, dan tampilan ekstensi file dikembalikan ke default." "OK" $Callback
     }
 
+    # Rollback SRP (Software Restriction Policies folder Downloads/Desktop/AppData/Temp)
+    $srpRoot  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers"
+    $srpPaths = Join-Path $srpRoot "0\Paths"
+    if ($DryRun) {
+        Write-RollbackLog "[SIMULASI] Hapus aturan SRP (blokir .exe Downloads/AppData) & kembalikan Auto Screen Lock + NTFS ACL folder toolkit" "SIMULASI" $Callback
+    } else {
+        if (Test-Path $srpPaths) {
+            for ($i = 1; $i -le 8; $i++) {
+                $g = "{b1000001-0000-4000-8000-00000000000$i}"
+                $rk = Join-Path $srpPaths $g
+                if (Test-Path $rk) { Remove-Item -Path $rk -Recurse -Force -ErrorAction SilentlyContinue }
+            }
+        }
+        if (Test-Path $srpRoot) {
+            Remove-ItemProperty -Path $srpRoot -Name "PolicyScope"         -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path $srpRoot -Name "TransparentEnabled"  -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path $srpRoot -Name "AuthenticodeEnabled" -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path $srpRoot -Name "ExecutableTypes"     -ErrorAction SilentlyContinue
+        }
+        Write-RollbackLog "Kebijakan SRP (blokir .exe di Downloads/Desktop/AppData/Temp) dihapus." "OK" $Callback
+
+        # Kembalikan NTFS ACL folder toolkit ke default inheritance Windows
+        try {
+            & icacls.exe $script:ToolkitRoot /inheritance:e | Out-Null
+            & icacls.exe $script:ToolkitRoot /reset /T /C /Q | Out-Null
+            Write-RollbackLog "Izin NTFS ACL folder toolkit '$script:ToolkitRoot' dikembalikan ke default." "OK" $Callback
+        } catch {
+            Write-RollbackLog "Peringatan saat mereset ACL folder toolkit: $($_.Exception.Message)" "WARN" $Callback
+        }
+    }
+
     # 4. Rollback UAC & Windows Installer Policy
     Write-RollbackLog "4. Memulihkan UAC & Windows Installer ke Default Windows" "SECTION" $Callback
     $uacPath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
@@ -238,6 +269,7 @@ function Invoke-HardeningRollback {
             Set-ItemProperty -Path $uacPath -Name "ConsentPromptBehaviorAdmin" -Value 5 -Type DWord -Force
             Set-ItemProperty -Path $uacPath -Name "ConsentPromptBehaviorUser"  -Value 3 -Type DWord -Force
             Set-ItemProperty -Path $uacPath -Name "PromptOnSecureDesktop"      -Value 1 -Type DWord -Force
+            Remove-ItemProperty -Path $uacPath -Name "InactivityTimeoutSecs"   -ErrorAction SilentlyContinue
         }
         if (Test-Path $msiHklm) {
             Remove-ItemProperty -Path $msiHklm -Name "DisableMSI"            -ErrorAction SilentlyContinue
@@ -246,7 +278,7 @@ function Invoke-HardeningRollback {
         if (Test-Path $msiHkcu) {
             Remove-ItemProperty -Path $msiHkcu -Name "AlwaysInstallElevated" -ErrorAction SilentlyContinue
         }
-        Write-RollbackLog "UAC dan Windows Installer berhasil dikembalikan ke pengaturan default Windows." "OK" $Callback
+        Write-RollbackLog "UAC, Auto Screen Lock, dan Windows Installer berhasil dikembalikan ke default Windows." "OK" $Callback
     }
 
     # 5. Rollback Kebijakan Macro Office 2021
@@ -361,6 +393,54 @@ function Invoke-HardeningRollback {
     }
 
     Write-RollbackLog "Akun Administrator kantor '$admName' dan akun bawaan VM TIDAK dihapus otomatis demi keamanan akses." "INFO" $Callback
+
+    # Kembalikan pembatasan CMD & Regedit di hive profil Operator (jika ada)
+    $opObj = Get-LocalUser -Name $opName -ErrorAction SilentlyContinue
+    if ($null -ne $opObj) {
+        if ($DryRun) {
+            Write-RollbackLog "[SIMULASI] Hapus DisableCMD & DisableRegistryTools dari hive profil '$opName'." "SIMULASI" $Callback
+        } else {
+            $opSid        = $opObj.SID.Value
+            $loadedPath   = "Registry::HKEY_USERS\$opSid"
+            $tempMountKey = "HKU\WCH_RbTempOp"
+            $mountedTemp  = $false
+            $hiveRoot     = ""
+            try {
+                if (Test-Path $loadedPath) {
+                    $hiveRoot = $loadedPath
+                } else {
+                    $profKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$opSid"
+                    if (Test-Path $profKey) {
+                        $pDir = (Get-ItemProperty -Path $profKey -Name "ProfileImagePath" -ErrorAction SilentlyContinue).ProfileImagePath
+                        $ntu  = if ($null -ne $pDir -and $pDir -ne "") { Join-Path $pDir "NTUSER.DAT" } else { "" }
+                        if ($ntu -ne "" -and (Test-Path $ntu)) {
+                            $lp = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, $ntu) -Wait -PassThru -WindowStyle Hidden
+                            if ($lp.ExitCode -eq 0) {
+                                $mountedTemp = $true
+                                $hiveRoot = "Registry::HKEY_USERS\WCH_RbTempOp"
+                            }
+                        }
+                    }
+                }
+                if ($hiveRoot -ne "") {
+                    $cmdPol = Join-Path $hiveRoot "Software\Policies\Microsoft\Windows\System"
+                    $regPol = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Policies\System"
+                    if (Test-Path $cmdPol) { Remove-ItemProperty -Path $cmdPol -Name "DisableCMD" -ErrorAction SilentlyContinue }
+                    if (Test-Path $regPol) { Remove-ItemProperty -Path $regPol -Name "DisableRegistryTools" -ErrorAction SilentlyContinue }
+                    Write-RollbackLog "Pembatasan CMD & Regedit pada profil '$opName' berhasil dihapus." "OK" $Callback
+                }
+            } catch {
+                Write-RollbackLog "Peringatan saat rollback hive profil '$opName': $($_.Exception.Message)" "WARN" $Callback
+            } finally {
+                if ($mountedTemp) {
+                    [GC]::Collect()
+                    [GC]::WaitForPendingFinalizers()
+                    Start-Sleep -Milliseconds 300
+                    Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -WindowStyle Hidden | Out-Null
+                }
+            }
+        }
+    }
 
     if ($RemoveOperatorAccount) {
         if ($env:USERNAME -ieq $opName) {
