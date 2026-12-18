@@ -49,6 +49,20 @@ param(
 )
 
 # ==============================================================================
+# SIMPAN PARAMETER CLI SEBELUM DOT-SOURCE MODUL PENDAMPING
+# (Mencegah param() default di modul anak menimpa $ConfigPath / $DryRun)
+# ==============================================================================
+$script:ApplyCliConfigPath         = $ConfigPath
+$script:ApplyCliDryRun             = $DryRun.IsPresent
+$script:ApplyCliForceServer        = $ForceServer.IsPresent
+$script:ApplyCliSkipModules        = $SkipModules
+$script:ApplyCliOverrideUsbMode    = $OverrideUsbMode
+$script:ApplyCliOverrideChromeMode = $OverrideChromeMode
+$script:ApplyCliAdminPassword      = $AdminPassword
+$script:ApplyCliOperatorPassword   = $OperatorPassword
+$script:ApplyCliLogCallback        = $LogCallback
+
+# ==============================================================================
 # INISIALISASI PATH & IMPORT MODUL PENDAMPING
 # ==============================================================================
 $script:ToolkitRoot   = Split-Path -Parent $PSScriptRoot
@@ -1104,19 +1118,20 @@ function Invoke-HardeningAll {
 # EKSEKUSI LANGSUNG JIKA DIJALANKAN SEBAGAI SKRIP MANDIRI (BUKAN DOT-SOURCED)
 # ==============================================================================
 if ($MyInvocation.InvocationName -ne '.') {
-    if ($ConfigPath -eq "") {
-        $ConfigPath = Join-Path $script:ToolkitRoot "config.json"
+    $runConfigPath = $script:ApplyCliConfigPath
+    if ($runConfigPath -eq "") {
+        $runConfigPath = Join-Path $script:ToolkitRoot "config.json"
     }
 
-    $result = Invoke-HardeningAll -ConfigFilePath $ConfigPath `
-        -DryRun:$DryRun `
-        -ForceServer:$ForceServer `
-        -SkipModules $SkipModules `
-        -OverrideUsbMode $OverrideUsbMode `
-        -OverrideChromeMode $OverrideChromeMode `
-        -AdminPassword $AdminPassword `
-        -OperatorPassword $OperatorPassword `
-        -Callback $LogCallback
+    $result = Invoke-HardeningAll -ConfigFilePath $runConfigPath `
+        -DryRun:$script:ApplyCliDryRun `
+        -ForceServer:$script:ApplyCliForceServer `
+        -SkipModules $script:ApplyCliSkipModules `
+        -OverrideUsbMode $script:ApplyCliOverrideUsbMode `
+        -OverrideChromeMode $script:ApplyCliOverrideChromeMode `
+        -AdminPassword $script:ApplyCliAdminPassword `
+        -OperatorPassword $script:ApplyCliOperatorPassword `
+        -Callback $script:ApplyCliLogCallback
 
     if (-not $result) {
         exit 1

@@ -36,6 +36,15 @@ param(
 )
 
 # ==============================================================================
+# SIMPAN PARAMETER CLI SEBELUM DOT-SOURCE MODUL PENDAMPING
+# (Mencegah param() default di modul anak menimpa $ConfigPath / $DryRun)
+# ==============================================================================
+$script:RollbackCliConfigPath            = $ConfigPath
+$script:RollbackCliDryRun                = $DryRun.IsPresent
+$script:RollbackCliRemoveOperatorAccount = $RemoveOperatorAccount.IsPresent
+$script:RollbackCliLogCallback           = $LogCallback
+
+# ==============================================================================
 # INISIALISASI PATH & MUAT MODUL PENDAMPING
 # ==============================================================================
 $script:ToolkitRoot   = Split-Path -Parent $PSScriptRoot
@@ -378,14 +387,15 @@ function Invoke-HardeningRollback {
 # EKSEKUSI LANGSUNG JIKA DIJALANKAN SEBAGAI SKRIP MANDIRI (BUKAN DOT-SOURCED)
 # ==============================================================================
 if ($MyInvocation.InvocationName -ne '.') {
-    if ($ConfigPath -eq "") {
-        $ConfigPath = Join-Path $script:ToolkitRoot "config.json"
+    $runConfigPath = $script:RollbackCliConfigPath
+    if ($runConfigPath -eq "") {
+        $runConfigPath = Join-Path $script:ToolkitRoot "config.json"
     }
 
-    $ok = Invoke-HardeningRollback -ConfigFilePath $ConfigPath `
-        -DryRun:$DryRun `
-        -RemoveOperatorAccount:$RemoveOperatorAccount `
-        -Callback $LogCallback
+    $ok = Invoke-HardeningRollback -ConfigFilePath $runConfigPath `
+        -DryRun:$script:RollbackCliDryRun `
+        -RemoveOperatorAccount:$script:RollbackCliRemoveOperatorAccount `
+        -Callback $script:RollbackCliLogCallback
 
     if (-not $ok) {
         exit 1

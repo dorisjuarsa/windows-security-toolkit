@@ -15,20 +15,22 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$script:ToolkitRoot = Split-Path -Parent $PSScriptRoot
-$script:ConfigPath  = Join-Path $script:ToolkitRoot "config.json"
-$script:LogsDir     = Join-Path $script:ToolkitRoot "logs"
+$guiScriptDir         = $PSScriptRoot
+$script:GuiToolkitRoot = Split-Path -Parent $guiScriptDir
+$script:GuiConfigPath  = Join-Path $script:GuiToolkitRoot "config.json"
+$script:GuiLogsDir     = Join-Path $script:GuiToolkitRoot "logs"
 
-if (-not (Test-Path $script:LogsDir)) {
-    New-Item -Path $script:LogsDir -ItemType Directory -Force | Out-Null
+if (-not (Test-Path $script:GuiLogsDir)) {
+    New-Item -Path $script:GuiLogsDir -ItemType Directory -Force | Out-Null
 }
 
 # Muat semua modul engine (dot-source)
-. (Join-Path $PSScriptRoot "usb_control.ps1")
-. (Join-Path $PSScriptRoot "chrome_policy.ps1")
-. (Join-Path $PSScriptRoot "ssh_control.ps1")
-. (Join-Path $PSScriptRoot "apply_hardening.ps1")
-. (Join-Path $PSScriptRoot "rollback.ps1")
+# Catatan: gunakan nama variabel berawalan Gui* agar tidak tertimpa param() modul yang di-dot-source
+. (Join-Path $guiScriptDir "usb_control.ps1")
+. (Join-Path $guiScriptDir "chrome_policy.ps1")
+. (Join-Path $guiScriptDir "ssh_control.ps1")
+. (Join-Path $guiScriptDir "apply_hardening.ps1")
+. (Join-Path $guiScriptDir "rollback.ps1")
 
 # ==============================================================================
 # INISIALISASI DATA SISTEM & KONFIGURASI
@@ -38,7 +40,7 @@ $script:Config  = $null
 
 function Load-GuiConfig {
     try {
-        $script:Config = Get-HardeningConfig -Path $script:ConfigPath
+        $script:Config = Get-HardeningConfig -Path $script:GuiConfigPath
         return $true
     } catch {
         [System.Windows.Forms.MessageBox]::Show(
@@ -846,8 +848,8 @@ $btnRefresh.Add_Click({
 })
 
 $openLogsAction = {
-    if (Test-Path $script:LogsDir) {
-        Start-Process explorer.exe $script:LogsDir
+    if (Test-Path $script:GuiLogsDir) {
+        Start-Process explorer.exe $script:GuiLogsDir
     }
 }
 $btnOpenLogs.Add_Click($openLogsAction)
@@ -858,8 +860,8 @@ $btnClearLog.Add_Click({
 })
 
 $btnEditConfig.Add_Click({
-    if (Test-Path $script:ConfigPath) {
-        Start-Process notepad.exe $script:ConfigPath
+    if (Test-Path $script:GuiConfigPath) {
+        Start-Process notepad.exe $script:GuiConfigPath
     }
 })
 
@@ -934,7 +936,7 @@ $btnApply.Add_Click({
 
     try {
         $ok = Invoke-HardeningAll `
-            -ConfigFilePath $script:ConfigPath `
+            -ConfigFilePath $script:GuiConfigPath `
             -DryRun:$isDry `
             -SkipModules $skip `
             -OverrideUsbMode $cmbUsbModeMain.SelectedItem.ToString() `
@@ -970,7 +972,7 @@ $btnRollback.Add_Click({
 
     try {
         $ok = Invoke-HardeningRollback `
-            -ConfigFilePath $script:ConfigPath `
+            -ConfigFilePath $script:GuiConfigPath `
             -DryRun:$isDry `
             -Callback $script:GuiLogCallback
 
@@ -1014,7 +1016,7 @@ $btnSaveChrome.Add_Click({
         $script:Config.chrome_policy.mode          = $cmbChromeModeMain.SelectedItem.ToString()
 
         $jsonOut = $script:Config | ConvertTo-Json -Depth 10
-        [System.IO.File]::WriteAllText($script:ConfigPath, $jsonOut + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
+        [System.IO.File]::WriteAllText($script:GuiConfigPath, $jsonOut + "`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
         [System.Windows.Forms.MessageBox]::Show("Daftar URL Chrome berhasil disimpan ke config.json.", "Tersimpan", "OK", "Information") | Out-Null
     } catch {
