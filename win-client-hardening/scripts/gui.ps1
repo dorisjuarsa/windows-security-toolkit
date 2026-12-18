@@ -626,27 +626,125 @@ $btnDisableSsh.Size = New-Object System.Drawing.Size(185, 36)
 $tabNet.Controls.Add($btnDisableSsh)
 
 # ==============================================================================
-# TAB 3: WHITELIST APLIKASI (ACCURATE, OFFICE 2021, ANYDESK)
+# TAB 4: WHITELIST APLIKASI (ACCURATE, OFFICE 2021, ANYDESK + EDITOR GUI)
 # ==============================================================================
 $lvApps = New-Object System.Windows.Forms.ListView
 $lvApps.View = "Details"
 $lvApps.FullRowSelect = $true
 $lvApps.GridLines = $true
-$lvApps.Location = New-Object System.Drawing.Point(14, 16)
-$lvApps.Size = New-Object System.Drawing.Size(856, 350)
-$lvApps.Columns.Add("Nama Aplikasi", 210) | Out-Null
-$lvApps.Columns.Add("Kategori", 110) | Out-Null
-$lvApps.Columns.Add("Path Executable", 400) | Out-Null
-$lvApps.Columns.Add("Status di PC", 120) | Out-Null
+$lvApps.Location = New-Object System.Drawing.Point(14, 12)
+$lvApps.Size = New-Object System.Drawing.Size(856, 250)
+$lvApps.Columns.Add("Nama Aplikasi", 205) | Out-Null
+$lvApps.Columns.Add("Kategori", 105) | Out-Null
+$lvApps.Columns.Add("Path Executable (.exe)", 400) | Out-Null
+$lvApps.Columns.Add("Status di PC", 115) | Out-Null
 $tabApps.Controls.Add($lvApps)
+
+$grpAddApp = New-Object System.Windows.Forms.GroupBox
+$grpAddApp.Text = "Tambah / Kelola Whitelist Aplikasi Tanpa Edit JSON Manual"
+$grpAddApp.Font = $fontBold
+$grpAddApp.Location = New-Object System.Drawing.Point(14, 270)
+$grpAddApp.Size = New-Object System.Drawing.Size(856, 136)
+$tabApps.Controls.Add($grpAddApp)
+
+New-SmallLabel $grpAddApp 12  22 200 "Nama Aplikasi:" | Out-Null
+New-SmallLabel $grpAddApp 222 22 125 "Kategori:" | Out-Null
+New-SmallLabel $grpAddApp 356 22 385 "Path File Executable (.exe):" | Out-Null
+
+$txtAppName = New-Object System.Windows.Forms.TextBox
+$txtAppName.Font = $fontNormal
+$txtAppName.Location = New-Object System.Drawing.Point(12, 40)
+$txtAppName.Size = New-Object System.Drawing.Size(202, 24)
+$grpAddApp.Controls.Add($txtAppName)
+
+$cmbAppCat = New-Object System.Windows.Forms.ComboBox
+$cmbAppCat.DropDownStyle = "DropDown"
+$cmbAppCat.Font = $fontNormal
+$cmbAppCat.Location = New-Object System.Drawing.Point(222, 40)
+$cmbAppCat.Size = New-Object System.Drawing.Size(126, 24)
+$cmbAppCat.Items.AddRange(@("Accounting", "Productivity", "RemoteSupport", "InternalApp", "Utility", "Other"))
+$cmbAppCat.SelectedIndex = 3
+$grpAddApp.Controls.Add($cmbAppCat)
+
+$txtAppPath = New-Object System.Windows.Forms.TextBox
+$txtAppPath.Font = $fontNormal
+$txtAppPath.Location = New-Object System.Drawing.Point(356, 40)
+$txtAppPath.Size = New-Object System.Drawing.Size(386, 24)
+$grpAddApp.Controls.Add($txtAppPath)
+
+$btnBrowseApp = New-Object System.Windows.Forms.Button
+$btnBrowseApp.Text = "Browse .exe"
+$btnBrowseApp.Font = $fontNormal
+$btnBrowseApp.BackColor = $colorSecondary
+$btnBrowseApp.ForeColor = [System.Drawing.Color]::White
+$btnBrowseApp.FlatStyle = "Flat"
+$btnBrowseApp.Location = New-Object System.Drawing.Point(748, 39)
+$btnBrowseApp.Size = New-Object System.Drawing.Size(96, 26)
+$grpAddApp.Controls.Add($btnBrowseApp)
+
+$chkAppCfa = New-Object System.Windows.Forms.CheckBox
+$chkAppCfa.Text = "Izinkan di Defender CFA"
+$chkAppCfa.UseMnemonic = $false
+$chkAppCfa.Font = $fontNormal
+$chkAppCfa.Checked = $true
+$chkAppCfa.Location = New-Object System.Drawing.Point(12, 78)
+$chkAppCfa.Size = New-Object System.Drawing.Size(175, 22)
+$grpAddApp.Controls.Add($chkAppCfa)
+
+$chkAppFw = New-Object System.Windows.Forms.CheckBox
+$chkAppFw.Text = "Izinkan di Windows Firewall"
+$chkAppFw.UseMnemonic = $false
+$chkAppFw.Font = $fontNormal
+$chkAppFw.Checked = $true
+$chkAppFw.Location = New-Object System.Drawing.Point(195, 78)
+$chkAppFw.Size = New-Object System.Drawing.Size(195, 22)
+$grpAddApp.Controls.Add($chkAppFw)
+
+$btnAddApp = New-Object System.Windows.Forms.Button
+$btnAddApp.Text = "+ Tambah ke Daftar"
+$btnAddApp.Font = $fontBold
+$btnAddApp.BackColor = $colorPrimary
+$btnAddApp.ForeColor = [System.Drawing.Color]::White
+$btnAddApp.FlatStyle = "Flat"
+$btnAddApp.Location = New-Object System.Drawing.Point(536, 74)
+$btnAddApp.Size = New-Object System.Drawing.Size(156, 30)
+$grpAddApp.Controls.Add($btnAddApp)
+
+$btnDelApp = New-Object System.Windows.Forms.Button
+$btnDelApp.Text = "Hapus Terpilih"
+$btnDelApp.Font = $fontNormal
+$btnDelApp.BackColor = $colorDanger
+$btnDelApp.ForeColor = [System.Drawing.Color]::White
+$btnDelApp.FlatStyle = "Flat"
+$btnDelApp.Location = New-Object System.Drawing.Point(700, 74)
+$btnDelApp.Size = New-Object System.Drawing.Size(144, 30)
+$grpAddApp.Controls.Add($btnDelApp)
+
+$lblAppHint = New-Object System.Windows.Forms.Label
+$lblAppHint.Text = "Klik 'Browse .exe' untuk memilih aplikasi langsung dari PC, lalu klik '+ Tambah ke Daftar' dan 'Simpan ke config.local.json'."
+$lblAppHint.Font = $fontNormal
+$lblAppHint.ForeColor = [System.Drawing.Color]::DimGray
+$lblAppHint.Location = New-Object System.Drawing.Point(12, 108)
+$lblAppHint.Size = New-Object System.Drawing.Size(830, 20)
+$grpAddApp.Controls.Add($lblAppHint)
+
+$btnSaveAppsLocal = New-Object System.Windows.Forms.Button
+$btnSaveAppsLocal.Text = "Simpan ke config.local.json"
+$btnSaveAppsLocal.Font = $fontBold
+$btnSaveAppsLocal.BackColor = $colorPrimary
+$btnSaveAppsLocal.ForeColor = [System.Drawing.Color]::White
+$btnSaveAppsLocal.FlatStyle = "Flat"
+$btnSaveAppsLocal.Location = New-Object System.Drawing.Point(14, 418)
+$btnSaveAppsLocal.Size = New-Object System.Drawing.Size(215, 36)
+$tabApps.Controls.Add($btnSaveAppsLocal)
 
 $btnEditLocalConfig = New-Object System.Windows.Forms.Button
 $btnEditLocalConfig.Text = "Buka config.local.json"
-$btnEditLocalConfig.BackColor = $colorPrimary
+$btnEditLocalConfig.BackColor = $colorSecondary
 $btnEditLocalConfig.ForeColor = [System.Drawing.Color]::White
 $btnEditLocalConfig.FlatStyle = "Flat"
-$btnEditLocalConfig.Location = New-Object System.Drawing.Point(14, 380)
-$btnEditLocalConfig.Size = New-Object System.Drawing.Size(195, 36)
+$btnEditLocalConfig.Location = New-Object System.Drawing.Point(242, 418)
+$btnEditLocalConfig.Size = New-Object System.Drawing.Size(185, 36)
 $tabApps.Controls.Add($btnEditLocalConfig)
 
 $btnEditConfig = New-Object System.Windows.Forms.Button
@@ -654,8 +752,8 @@ $btnEditConfig.Text = "Buka config.json (Default)"
 $btnEditConfig.BackColor = $colorSecondary
 $btnEditConfig.ForeColor = [System.Drawing.Color]::White
 $btnEditConfig.FlatStyle = "Flat"
-$btnEditConfig.Location = New-Object System.Drawing.Point(222, 380)
-$btnEditConfig.Size = New-Object System.Drawing.Size(205, 36)
+$btnEditConfig.Location = New-Object System.Drawing.Point(438, 418)
+$btnEditConfig.Size = New-Object System.Drawing.Size(195, 36)
 $tabApps.Controls.Add($btnEditConfig)
 
 $btnReloadConfig = New-Object System.Windows.Forms.Button
@@ -663,8 +761,8 @@ $btnReloadConfig.Text = "Muat Ulang Konfigurasi"
 $btnReloadConfig.BackColor = $colorSecondary
 $btnReloadConfig.ForeColor = [System.Drawing.Color]::White
 $btnReloadConfig.FlatStyle = "Flat"
-$btnReloadConfig.Location = New-Object System.Drawing.Point(440, 380)
-$btnReloadConfig.Size = New-Object System.Drawing.Size(195, 36)
+$btnReloadConfig.Location = New-Object System.Drawing.Point(644, 418)
+$btnReloadConfig.Size = New-Object System.Drawing.Size(190, 36)
 $tabApps.Controls.Add($btnReloadConfig)
 
 # ==============================================================================
@@ -774,17 +872,23 @@ function Populate-GuiFromConfig {
 
     # Isi ListView whitelist aplikasi
     $lvApps.Items.Clear()
-    foreach ($app in $script:Config.whitelisted_apps) {
-        foreach ($p in $app.paths) {
-            $item = New-Object System.Windows.Forms.ListViewItem($app.name)
-            $item.SubItems.Add($app.category) | Out-Null
-            $item.SubItems.Add($p) | Out-Null
+    foreach ($app in @($script:Config.whitelisted_apps)) {
+        if ($null -eq $app) { continue }
+        foreach ($p in @($app.paths)) {
+            if ([string]::IsNullOrWhiteSpace([string]$p)) { continue }
+            $item = New-Object System.Windows.Forms.ListViewItem([string]$app.name)
+            $item.SubItems.Add([string]$app.category) | Out-Null
+            $item.SubItems.Add([string]$p) | Out-Null
             if (Test-Path $p) {
                 $item.SubItems.Add("Ditemukan") | Out-Null
                 $item.ForeColor = [System.Drawing.Color]::DarkGreen
             } else {
                 $item.SubItems.Add("Belum Terinstal") | Out-Null
                 $item.ForeColor = [System.Drawing.Color]::DimGray
+            }
+            $item.Tag = @{
+                AllowCfa = if ($null -ne $app.allow_defender_cfa) { [bool]$app.allow_defender_cfa } else { $true }
+                AllowFw  = if ($null -ne $app.allow_firewall)     { [bool]$app.allow_firewall }     else { $true }
             }
             $lvApps.Items.Add($item) | Out-Null
         }
@@ -1093,9 +1197,13 @@ function Set-ButtonsEnabled {
     $btnSaveChrome.Enabled   = $Enabled
     $btnAddFwRule.Enabled    = $Enabled
     $btnDelFwRule.Enabled    = $Enabled
-    $btnSaveNetLocal.Enabled = $Enabled
-    $btnApplyFwSsh.Enabled   = $Enabled
-    $btnDisableSsh.Enabled   = $Enabled
+    $btnSaveNetLocal.Enabled  = $Enabled
+    $btnApplyFwSsh.Enabled    = $Enabled
+    $btnDisableSsh.Enabled    = $Enabled
+    $btnBrowseApp.Enabled     = $Enabled
+    $btnAddApp.Enabled        = $Enabled
+    $btnDelApp.Enabled        = $Enabled
+    $btnSaveAppsLocal.Enabled = $Enabled
     [System.Windows.Forms.Application]::DoEvents()
 }
 
@@ -1117,6 +1225,125 @@ $btnOpenLogFolder2.Add_Click($openLogsAction)
 
 $btnClearLog.Add_Click({
     $rtbLog.Clear()
+})
+
+# Browse file .exe untuk Whitelist Aplikasi
+$btnBrowseApp.Add_Click({
+    $ofd = New-Object System.Windows.Forms.OpenFileDialog
+    $ofd.Title  = "Pilih File Aplikasi (.exe) untuk Whitelist"
+    $ofd.Filter = "Aplikasi Executable (*.exe)|*.exe|Semua File (*.*)|*.*"
+    if (Test-Path "C:\Program Files") {
+        $ofd.InitialDirectory = "C:\Program Files"
+    }
+    if ($ofd.ShowDialog($form) -eq [System.Windows.Forms.DialogResult]::OK) {
+        $txtAppPath.Text = $ofd.FileName
+        if ($txtAppName.Text.Trim() -eq "") {
+            $txtAppName.Text = [System.IO.Path]::GetFileNameWithoutExtension($ofd.FileName)
+        }
+    }
+    $ofd.Dispose()
+})
+
+# Tambah aplikasi baru ke ListView Whitelist Aplikasi
+$btnAddApp.Add_Click({
+    $aName = $txtAppName.Text.Trim()
+    $aCat  = $cmbAppCat.Text.Trim()
+    $aPath = $txtAppPath.Text.Trim()
+
+    if ($aName -eq "" -or $aPath -eq "") {
+        [System.Windows.Forms.MessageBox]::Show("Isi Nama Aplikasi dan Path File (.exe) terlebih dahulu (atau gunakan tombol Browse .exe).", "Validasi", "OK", "Warning") | Out-Null
+        return
+    }
+    if ($aCat -eq "") { $aCat = "InternalApp" }
+
+    # Cegah duplikat path yang sama
+    foreach ($existing in $lvApps.Items) {
+        if ($existing.SubItems[2].Text -ieq $aPath) {
+            [System.Windows.Forms.MessageBox]::Show("Path aplikasi tersebut sudah ada di daftar whitelist.", "Duplikat", "OK", "Information") | Out-Null
+            return
+        }
+    }
+
+    $item = New-Object System.Windows.Forms.ListViewItem($aName)
+    $item.SubItems.Add($aCat) | Out-Null
+    $item.SubItems.Add($aPath) | Out-Null
+    if (Test-Path $aPath) {
+        $item.SubItems.Add("Ditemukan") | Out-Null
+        $item.ForeColor = [System.Drawing.Color]::DarkGreen
+    } else {
+        $item.SubItems.Add("Belum Terinstal") | Out-Null
+        $item.ForeColor = [System.Drawing.Color]::DimGray
+    }
+    $item.Tag = @{
+        AllowCfa = [bool]$chkAppCfa.Checked
+        AllowFw  = [bool]$chkAppFw.Checked
+    }
+    $lvApps.Items.Add($item) | Out-Null
+
+    $txtAppName.Text = ""
+    $txtAppPath.Text = ""
+})
+
+# Hapus baris terpilih dari Whitelist Aplikasi
+$btnDelApp.Add_Click({
+    if ($lvApps.SelectedItems.Count -eq 0) {
+        [System.Windows.Forms.MessageBox]::Show("Pilih baris aplikasi pada daftar terlebih dahulu untuk dihapus.", "Informasi", "OK", "Information") | Out-Null
+        return
+    }
+    foreach ($sel in @($lvApps.SelectedItems)) {
+        $lvApps.Items.Remove($sel)
+    }
+})
+
+# Simpan daftar Whitelist Aplikasi ke config.local.json (Dual JSON)
+$btnSaveAppsLocal.Add_Click({
+    try {
+        $grouped = New-Object System.Collections.Specialized.OrderedDictionary
+        foreach ($it in $lvApps.Items) {
+            $n   = $it.SubItems[0].Text
+            $cat = $it.SubItems[1].Text
+            $pth = $it.SubItems[2].Text
+            $cfa = $true
+            $fw  = $true
+            if ($null -ne $it.Tag) {
+                $cfa = [bool]$it.Tag.AllowCfa
+                $fw  = [bool]$it.Tag.AllowFw
+            }
+            $key = "{0}|{1}|{2}|{3}" -f $n, $cat, $cfa, $fw
+            if (-not $grouped.Contains($key)) {
+                $grouped[$key] = [PSCustomObject]@{
+                    name               = $n
+                    category           = $cat
+                    paths              = New-Object System.Collections.ArrayList
+                    allow_defender_cfa = $cfa
+                    allow_firewall     = $fw
+                }
+            }
+            [void]$grouped[$key].paths.Add($pth)
+        }
+
+        $finalApps = @()
+        foreach ($entry in $grouped.Values) {
+            $finalApps += [PSCustomObject]@{
+                name               = $entry.name
+                category           = $entry.category
+                paths              = @($entry.paths)
+                allow_defender_cfa = $entry.allow_defender_cfa
+                allow_firewall     = $entry.allow_firewall
+            }
+        }
+
+        $script:Config | Add-Member -MemberType NoteProperty -Name "whitelisted_apps" -Value @($finalApps) -Force
+        $partial = [PSCustomObject]@{
+            whitelisted_apps = @($finalApps)
+        }
+        $savedPath = Save-LocalConfigOverride -BaseConfigPath $script:GuiConfigPath -PartialOverride $partial
+        Update-DashboardStatus
+
+        [System.Windows.Forms.MessageBox]::Show("Daftar Whitelist Aplikasi berhasil disimpan ke:`r`n$savedPath`r`n`r`nJalankan 'Terapkan Hardening' (atau Defender & Firewall) agar perubahan langsung berlaku di sistem.", "Tersimpan (Dual JSON)", "OK", "Information") | Out-Null
+    } catch {
+        [System.Windows.Forms.MessageBox]::Show("Gagal menyimpan Whitelist Aplikasi: $($_.Exception.Message)", "Error", "OK", "Error") | Out-Null
+    }
 })
 
 $btnEditLocalConfig.Add_Click({
