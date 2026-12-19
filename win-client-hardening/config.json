@@ -1,15 +1,18 @@
 {
-  "_keterangan": "Konfigurasi utama Windows 10/11 Client Security Hardening Toolkit. Edit file ini sesuai kebutuhan kantor sebelum menjalankan hardening.",
+  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.0.0 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
   "metadata": {
     "toolkit_name": "Windows Client Security Hardening Toolkit",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "target_environment": "Kantor Client Windows 10/11 (Pro & Home) - Bukan Server"
   },
   "general": {
     "create_restore_point": true,
+    "require_backup_before_apply": true,
     "backup_registry_before_apply": true,
     "allow_on_server_os": false,
-    "log_retention_days": 30
+    "default_list_apply_mode": "Merge",
+    "log_retention_days": 30,
+    "_pilihan_list_mode": "Merge (gabung dengan aturan PC saat ini - aman) atau Replace (samakan penuh dengan template)"
   },
   "modules": {
     "enable_operator_account_hardening": true,
@@ -26,7 +29,7 @@
     "ensure_admin_user_exists": true,
     "username": "Admin",
     "full_name": "Administrator",
-    "description": "Akun Administrator khusus tim IT",
+    "description": "Akun Administrator khusus tim IT / teknisi",
     "password_never_expires": true,
     "user_cannot_change_password": false,
     "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. Toolkit meminta input password secara interaktif (SecureString) saat akun belum ada."
@@ -35,7 +38,7 @@
     "ensure_operator_user_exists": true,
     "username": "Operator",
     "full_name": "Operator",
-    "description": "Akun standar operator harian kantor",
+    "description": "Akun standar operator harian (non-admin)",
     "password_never_expires": true,
     "user_cannot_change_password": false,
     "enforce_standard_user_only": true,
@@ -57,10 +60,10 @@
     "disable_autorun": true,
     "disable_llmnr": true,
     "show_file_extensions": true,
+    "powershell_execution_policy": "RemoteSigned",
     "block_user_folder_exe_srp": true,
     "screen_lock_timeout_seconds": 600,
     "lock_toolkit_folder_acl": true,
-    "powershell_execution_policy": "RemoteSigned",
     "defender_pua_protection": true,
     "defender_controlled_folder_access_mode": "Enabled",
     "defender_asr_pro_only_mode": "AuditMode"
@@ -81,7 +84,7 @@
   "usb_storage": {
     "mode": "Disable",
     "block_wpd_mobile_mtp": true,
-    "_pilihan_mode": "Disable (blokir flashdisk/HDD USB & transfer file HP/MTP), ReadOnly (hanya baca, blokir copy keluar), Enable (izinkan penuh)"
+    "_pilihan_mode": "Disable (blokir flashdisk/HDD USB), ReadOnly (hanya baca, blokir copy keluar), Enable (izinkan penuh)"
   },
   "firewall": {
     "enable_all_profiles": true,
@@ -90,18 +93,19 @@
     "block_inbound_smb_445": true,
     "allow_accurate_firebird_port_3050": true,
     "allow_anydesk_port_7070": true,
-    "custom_rules": [
-      {
-        "name": "Server File Ubuntu (SMB Outbound)",
-        "direction": "Outbound",
-        "protocol": "TCP",
-        "port": "445",
-        "remote_ip": "LocalSubnet",
-        "action": "Allow",
-        "enabled": true
-      }
+    "custom_rules": []
+  },
+  "openssh_server": {
+    "port": 22,
+    "default_shell_powershell": true,
+    "allow_password_auth": true,
+    "allowed_users": [
+      "Admin"
     ],
-    "_keterangan_custom_rules": "Tambahkan aturan IP & Port whitelist khusus kantor di config.local.json (atau lewat tab Firewall & OpenSSH di GUI). direction: Inbound/Outbound, protocol: TCP/UDP/Any, port: angka/daftar koma/Any, remote_ip: IP/CIDR/LocalSubnet/Any, action: Allow/Block."
+    "allowed_sources": [
+      "LocalSubnet"
+    ],
+    "authorized_public_keys": []
   },
   "whitelisted_apps": [
     {
@@ -223,18 +227,5 @@
     "disable_guest_mode": true,
     "disable_developer_tools": true,
     "disable_password_manager": true
-  },
-  "openssh_server": {
-    "port": 22,
-    "default_shell_powershell": true,
-    "allow_password_auth": true,
-    "allowed_users": [
-      "Admin"
-    ],
-    "allowed_sources": [
-      "LocalSubnet"
-    ],
-    "authorized_public_keys": [],
-    "_keterangan": "Default ideal untuk mulai praktik: Password + SSH Key aktif, hanya Admin (Operator otomatis diblokir), Firewall TCP 22 hanya dari LocalSubnet. Untuk produksi paling aman: isi SSH Public Key di authorized_public_keys, ubah allow_password_auth ke false, dan ganti allowed_sources ke IP Server Ubuntu/PC IT (misal [\"192.168.1.10\"])."
   }
 }

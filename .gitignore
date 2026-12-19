@@ -1,11 +1,14 @@
-# Abaikan file log, backup registry sensitif, dan konfigurasi lokal kantor (Dual JSON)
-# agar tidak ikut ter-push ke repo Git public
+# Abaikan file konfigurasi lokal kantor, log, dan backup sensitif agar tidak ikut ter-push ke Git
+win-client-hardening/config.local.json
+config.local.json
 win-client-hardening/logs/*.log
 win-client-hardening/logs/backup_*/
-win-client-hardening/config.local.json
+win-client-hardening/logs/snapshots/
+win-client-hardening/backups/backup_*/
 logs/*.log
 logs/backup_*/
-config.local.json
+logs/snapshots/
+backups/backup_*/
 
 # File sistem OS
 .DS_Store
