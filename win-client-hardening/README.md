@@ -1,12 +1,21 @@
-# Windows 10/11 Client Security Hardening Toolkit (v2.0.0)
+# Windows 10/11 Client Security Hardening Toolkit (v2.1.0)
 
 Paket skrip *baseline security hardening* 100% **Windows PowerShell 5.1** yang modular, **sinkron 2-arah dengan kondisi aktual PC (*Live State*)**, aman diuji di **VirtualBox**, dan mendukung **Windows 10/11 edisi Pro maupun Home** (*edition-aware*) khusus untuk komputer *client* kantor (otomatis menolak Windows Server).
 
 ---
 
-## 1. Apa yang Baru di v2.0.0?
+## 1. Apa yang Baru di v2.1.0?
 
-1. **Sinkronisasi 2-Arah (*Live State Scanner* + Preview *Diff* + *Merge/Replace*):**
+1. **Strict Application Whitelist (`RestrictRun`) Khusus Akun `Operator`:**
+   - Akun **`Operator`** HANYA boleh membuka aplikasi bawaan Windows terpercaya (Explorer, Start Menu, Search, Printer `splwow64.exe`, Calculator, Notepad bawaan, Snipping Tool, Paint) + seluruh aplikasi di **Tab `Whitelist App`** (**Accurate, Office 2021, AnyDesk**, serta aplikasi tambahan di Drive `C:\` maupun **`D:\`** seperti **Mindray Hematologi** via `Browse .exe`).
+   - Aplikasi pihak ketiga di luar Whitelist (seperti `notepad++.exe`, game, Telegram, dll.) **langsung ditolak Windows** saat dibuka oleh `Operator`, sementara akun **`Admin` tetap bebas membuka semuanya 100%**.
+   - Tombol 1-klik **`Terapkan Whitelist Sekarang`** di tab `Whitelist App` langsung menyelaraskan `RestrictRun` Operator, Defender CFA, dan Firewall sekaligus.
+2. **Kebijakan Browser Chrome & Edge — Full Strict Whitelist-Only:**
+   - Kotak *URL Blocklist* dihilangkan agar jauh lebih sederhana dan ketat: di balik layar `URLBlocklist` otomatis diisi `*` (blokir seluruh internet).
+   - Teknisi cukup mengelola **URL Allowlist** dan **Extension Allowlist** di tab `USB & Chrome`.
+3. **Kontrol USB Berbasis Checkbox State + Badge Status Aktual:**
+   - Mengganti 3 tombol terpisah dengan kontrol checkbox yang sinkron dengan kondisi aktual PC (`Blokir USB Storage`, sub-opsi `Hanya Baca / Read-Only`, dan `Blokir Transfer File HP MTP/WPD`) + badge status langsung + 1 tombol **`Terapkan Kebijakan USB`**.
+4. **Sinkronisasi 2-Arah (*Live State*), Manajemen User Lokal (Anti-Lockout) & Disiplin `backups/` Fail-Safe (dari v2.0):**
    - Saat GUI dibuka, `scripts\scan_system.ps1` otomatis membaca kondisi nyata PC saat ini (checkbox modul, mode USB, kebijakan Chrome/Edge yang sedang aktif, daftar User, dan snapshot).
    - Perubahan manual yang pernah dibuat admin di luar aplikasi **terbaca** dan terlindungi oleh mode default **`Merge (Gabung - Aman)`**.
    - Tombol **`Muat Template Kantor`** memuat `config.json` + `config.local.json` dengan pilihan eksplisit **Gabung (Merge)** atau **Samakan Total (Replace)**.

@@ -446,7 +446,7 @@ function Invoke-HardeningRollback {
     $opObj = Get-LocalUser -Name $opName -ErrorAction SilentlyContinue
     if ($null -ne $opObj) {
         if ($DryRun) {
-            Write-RollbackLog "[SIMULASI] Hapus DisableCMD & DisableRegistryTools dari hive profil '$opName'." "SIMULASI" $Callback
+            Write-RollbackLog "[SIMULASI] Hapus DisableCMD, DisableRegistryTools, dan RestrictRun (Strict App Whitelist) dari hive profil '$opName'." "SIMULASI" $Callback
         } else {
             $opSid        = $opObj.SID.Value
             $loadedPath   = "Registry::HKEY_USERS\$opSid"
@@ -462,7 +462,7 @@ function Invoke-HardeningRollback {
                         $pDir = (Get-ItemProperty -Path $profKey -Name "ProfileImagePath" -ErrorAction SilentlyContinue).ProfileImagePath
                         $ntu  = if ($null -ne $pDir -and $pDir -ne "") { Join-Path $pDir "NTUSER.DAT" } else { "" }
                         if ($ntu -ne "" -and (Test-Path $ntu)) {
-                            $lp = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, $ntu) -Wait -PassThru -WindowStyle Hidden
+                            $lp = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, "`"$ntu`"") -Wait -PassThru -WindowStyle Hidden
                             if ($lp.ExitCode -eq 0) {
                                 $mountedTemp = $true
                                 $hiveRoot = "Registry::HKEY_USERS\WCH_RbTempOp"
@@ -473,9 +473,13 @@ function Invoke-HardeningRollback {
                 if ($hiveRoot -ne "") {
                     $cmdPol = Join-Path $hiveRoot "Software\Policies\Microsoft\Windows\System"
                     $regPol = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Policies\System"
+                    $expPol = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+                    $resSub = Join-Path $expPol "RestrictRun"
                     if (Test-Path $cmdPol) { Remove-ItemProperty -Path $cmdPol -Name "DisableCMD" -ErrorAction SilentlyContinue }
                     if (Test-Path $regPol) { Remove-ItemProperty -Path $regPol -Name "DisableRegistryTools" -ErrorAction SilentlyContinue }
-                    Write-RollbackLog "Pembatasan CMD & Regedit pada profil '$opName' berhasil dihapus." "OK" $Callback
+                    if (Test-Path $expPol) { Remove-ItemProperty -Path $expPol -Name "RestrictRun" -ErrorAction SilentlyContinue }
+                    if (Test-Path $resSub) { Remove-Item -Path $resSub -Recurse -Force -ErrorAction SilentlyContinue }
+                    Write-RollbackLog "Pembatasan CMD, Regedit, dan RestrictRun (Strict App Whitelist) pada profil '$opName' berhasil dihapus." "OK" $Callback
                 }
             } catch {
                 Write-RollbackLog "Peringatan saat rollback hive profil '$opName': $($_.Exception.Message)" "WARN" $Callback

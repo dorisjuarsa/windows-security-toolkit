@@ -99,7 +99,7 @@ $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.
 # FORM UTAMA
 # ==============================================================================
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.0.0"
+$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.1.0"
 $form.Size = New-Object System.Drawing.Size(940, 770)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedSingle"
@@ -117,7 +117,7 @@ $pnlHeader.BackColor = $colorHeaderBg
 $form.Controls.Add($pnlHeader)
 
 $lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = "Windows 10/11 Client Security Hardening Toolkit v2.0"
+$lblTitle.Text = "Windows 10/11 Client Security Hardening Toolkit v2.1"
 $lblTitle.Font = $fontTitle
 $lblTitle.ForeColor = [System.Drawing.Color]::White
 $lblTitle.Location = New-Object System.Drawing.Point(18, 10)
@@ -268,8 +268,8 @@ function New-ModuleCheckbox {
 }
 
 $m = $script:Config.modules
-$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Admin & Operator + Blokir MSI, CMD & Regedit untuk Operator)" -Checked ([bool]$m.enable_operator_account_hardening)
-$chkOperator.Size = New-Object System.Drawing.Size(760, 24)
+$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Admin & Operator + Strict Whitelist App, Blokir MSI/CMD/Regedit)" -Checked ([bool]$m.enable_operator_account_hardening)
+$chkOperator.Size = New-Object System.Drawing.Size(780, 24)
 $chkUac        = New-ModuleCheckbox -X 18 -Y 58  -Text "2. Hardening UAC (Wajib password Admin di Secure Desktop)" -Checked ([bool]$m.enable_uac_hardening)
 $chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware, Blokir .exe Downloads/AppData (SRP), Auto Screen Lock & Kunci ACL" -Checked ([bool]$m.enable_ransomware_script_protection)
 $chkRansomware.Size = New-Object System.Drawing.Size(780, 24)
@@ -277,7 +277,8 @@ $chkOffice     = New-ModuleCheckbox -X 18 -Y 118 -Text "4. Keamanan Macro & Prot
 $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA + Whitelist (Accurate, Office 2021, AnyDesk)" -Checked ([bool]$m.enable_defender_cfa)
 $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blokir SMB 445 Inbound, Izinkan Accurate 3050 & AnyDesk 7070)" -Checked ([bool]$m.enable_firewall_hardening)
 $chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & Transfer File HP/MTP (Mouse/Keyboard Aman):" -Checked ([bool]$m.enable_usb_control)
-$chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Google Chrome & Microsoft Edge (URL & Ekstensi):" -Checked ([bool]$m.enable_chrome_policy)
+$chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Chrome & Edge (Strict Whitelist-Only: blokir '*' diluar Allowlist)" -Checked ([bool]$m.enable_chrome_policy)
+$chkChrome.Size = New-Object System.Drawing.Size(780, 24)
 $chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Admin IT via SSH - Hanya Admin & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
 $chkSsh.Size   = New-Object System.Drawing.Size(780, 24)
 
@@ -289,15 +290,6 @@ $cmbUsbModeMain.Items.AddRange(@("Disable", "ReadOnly", "Enable"))
 $cmbUsbModeMain.SelectedItem = $script:Config.usb_storage.mode
 if ($cmbUsbModeMain.SelectedIndex -lt 0) { $cmbUsbModeMain.SelectedIndex = 0 }
 $grpModules.Controls.Add($cmbUsbModeMain)
-
-$cmbChromeModeMain = New-Object System.Windows.Forms.ComboBox
-$cmbChromeModeMain.DropDownStyle = "DropDownList"
-$cmbChromeModeMain.Location = New-Object System.Drawing.Point(568, 242)
-$cmbChromeModeMain.Size = New-Object System.Drawing.Size(260, 24)
-$cmbChromeModeMain.Items.AddRange(@("blacklist_specific", "whitelist_only"))
-$cmbChromeModeMain.SelectedItem = $script:Config.chrome_policy.mode
-if ($cmbChromeModeMain.SelectedIndex -lt 0) { $cmbChromeModeMain.SelectedIndex = 0 }
-$grpModules.Controls.Add($cmbChromeModeMain)
 
 # Baris Opsi: Mode Simulasi (Dry-Run) + Mode Simpan Daftar (Merge vs Replace)
 $chkDryRun = New-Object System.Windows.Forms.CheckBox
@@ -394,113 +386,140 @@ $lblNoteMain.Size = New-Object System.Drawing.Size(850, 22)
 $tabMain.Controls.Add($lblNoteMain)
 
 # ==============================================================================
-# TAB 2: KONTROL CEPAT USB STORAGE & GOOGLE CHROME
+# TAB USB & CHROME (USB: CHECKBOX STATE | BROWSER: STRICT WHITELIST-ONLY)
 # ==============================================================================
 $grpUsbQuick = New-Object System.Windows.Forms.GroupBox
-$grpUsbQuick.Text = "Aksi Cepat USB Storage (Flashdisk / HDD Eksternal)"
+$grpUsbQuick.Text = "Kontrol USB Storage & Transfer File HP/MTP (Sinkron dengan Status PC)"
 $grpUsbQuick.Font = $fontBold
-$grpUsbQuick.Location = New-Object System.Drawing.Point(14, 14)
-$grpUsbQuick.Size = New-Object System.Drawing.Size(856, 102)
+$grpUsbQuick.Location = New-Object System.Drawing.Point(14, 12)
+$grpUsbQuick.Size = New-Object System.Drawing.Size(856, 134)
 $tabUsbChr.Controls.Add($grpUsbQuick)
 
-$btnUsbDisable = New-Object System.Windows.Forms.Button
-$btnUsbDisable.Text = "Blokir USB (Disable)"
-$btnUsbDisable.BackColor = $colorDanger
-$btnUsbDisable.ForeColor = [System.Drawing.Color]::White
-$btnUsbDisable.FlatStyle = "Flat"
-$btnUsbDisable.Location = New-Object System.Drawing.Point(18, 30)
-$btnUsbDisable.Size = New-Object System.Drawing.Size(210, 36)
-$grpUsbQuick.Controls.Add($btnUsbDisable)
+$chkUsbBlock = New-Object System.Windows.Forms.CheckBox
+$chkUsbBlock.Text = "Blokir USB Storage (Flashdisk / HDD Eksternal)"
+$chkUsbBlock.UseMnemonic = $false
+$chkUsbBlock.Font = $fontBold
+$chkUsbBlock.Location = New-Object System.Drawing.Point(18, 26)
+$chkUsbBlock.Size = New-Object System.Drawing.Size(440, 22)
+$grpUsbQuick.Controls.Add($chkUsbBlock)
 
-$btnUsbReadOnly = New-Object System.Windows.Forms.Button
-$btnUsbReadOnly.Text = "Mode Hanya Baca (ReadOnly)"
-$btnUsbReadOnly.BackColor = $colorWarning
-$btnUsbReadOnly.ForeColor = [System.Drawing.Color]::White
-$btnUsbReadOnly.FlatStyle = "Flat"
-$btnUsbReadOnly.Location = New-Object System.Drawing.Point(244, 30)
-$btnUsbReadOnly.Size = New-Object System.Drawing.Size(220, 36)
-$grpUsbQuick.Controls.Add($btnUsbReadOnly)
+$chkUsbReadOnly = New-Object System.Windows.Forms.CheckBox
+$chkUsbReadOnly.Text = "Izinkan Hanya Baca saja (Read-Only / tetap blokir copy data keluar)"
+$chkUsbReadOnly.UseMnemonic = $false
+$chkUsbReadOnly.Font = $fontNormal
+$chkUsbReadOnly.Location = New-Object System.Drawing.Point(42, 52)
+$chkUsbReadOnly.Size = New-Object System.Drawing.Size(460, 22)
+$grpUsbQuick.Controls.Add($chkUsbReadOnly)
 
-$btnUsbEnable = New-Object System.Windows.Forms.Button
-$btnUsbEnable.Text = "Aktifkan USB (Enable)"
-$btnUsbEnable.BackColor = $colorPrimary
-$btnUsbEnable.ForeColor = [System.Drawing.Color]::White
-$btnUsbEnable.FlatStyle = "Flat"
-$btnUsbEnable.Location = New-Object System.Drawing.Point(480, 30)
-$btnUsbEnable.Size = New-Object System.Drawing.Size(210, 36)
-$grpUsbQuick.Controls.Add($btnUsbEnable)
+$chkUsbBlockMtp = New-Object System.Windows.Forms.CheckBox
+$chkUsbBlockMtp.Text = "Blokir Transfer File HP via Kabel USB (MTP/WPD - Charge tetap bisa)"
+$chkUsbBlockMtp.UseMnemonic = $false
+$chkUsbBlockMtp.Font = $fontNormal
+$chkUsbBlockMtp.Checked = $true
+$chkUsbBlockMtp.Location = New-Object System.Drawing.Point(18, 78)
+$chkUsbBlockMtp.Size = New-Object System.Drawing.Size(480, 22)
+$grpUsbQuick.Controls.Add($chkUsbBlockMtp)
+
+$lblUsbLiveBadge = New-Object System.Windows.Forms.Label
+$lblUsbLiveBadge.Text = "STATUS PC: Memuat..."
+$lblUsbLiveBadge.Font = $fontBold
+$lblUsbLiveBadge.TextAlign = "MiddleCenter"
+$lblUsbLiveBadge.BorderStyle = "FixedSingle"
+$lblUsbLiveBadge.BackColor = [System.Drawing.Color]::FromArgb(241, 245, 249)
+$lblUsbLiveBadge.Location = New-Object System.Drawing.Point(550, 24)
+$lblUsbLiveBadge.Size = New-Object System.Drawing.Size(286, 30)
+$grpUsbQuick.Controls.Add($lblUsbLiveBadge)
+
+$btnApplyUsb = New-Object System.Windows.Forms.Button
+$btnApplyUsb.Text = "Terapkan Kebijakan USB"
+$btnApplyUsb.Font = $fontBold
+$btnApplyUsb.BackColor = $colorPrimary
+$btnApplyUsb.ForeColor = [System.Drawing.Color]::White
+$btnApplyUsb.FlatStyle = "Flat"
+$btnApplyUsb.Location = New-Object System.Drawing.Point(550, 62)
+$btnApplyUsb.Size = New-Object System.Drawing.Size(286, 38)
+$grpUsbQuick.Controls.Add($btnApplyUsb)
 
 $lblUsbNote = New-Object System.Windows.Forms.Label
-$lblUsbNote.Text = "Aman: Hanya memengaruhi USB Mass Storage (flashdisk/HDD eksternal). Keyboard, mouse, printer, dan scanner USB tidak terganggu."
+$lblUsbNote.Text = "Aman: Hanya memengaruhi USB Mass Storage & MTP. Keyboard, mouse, printer, dan barcode scanner USB tetap normal."
 $lblUsbNote.Font = $fontNormal
 $lblUsbNote.ForeColor = [System.Drawing.Color]::DimGray
-$lblUsbNote.Location = New-Object System.Drawing.Point(18, 74)
+$lblUsbNote.Location = New-Object System.Drawing.Point(18, 106)
 $lblUsbNote.Size = New-Object System.Drawing.Size(820, 20)
 $grpUsbQuick.Controls.Add($lblUsbNote)
 
-# GroupBox Google Chrome Policy Editor
+# GroupBox Google Chrome & Edge Policy Editor (STRICT WHITELIST-ONLY)
 $grpChromeQuick = New-Object System.Windows.Forms.GroupBox
-$grpChromeQuick.Text = "Pengaturan Cepat Kebijakan Google Chrome (URL Allowlist & Blocklist)"
+$grpChromeQuick.Text = "Kebijakan Browser Google Chrome & Microsoft Edge (Strict Whitelist-Only)"
 $grpChromeQuick.Font = $fontBold
-$grpChromeQuick.Location = New-Object System.Drawing.Point(14, 126)
-$grpChromeQuick.Size = New-Object System.Drawing.Size(856, 294)
+$grpChromeQuick.Location = New-Object System.Drawing.Point(14, 154)
+$grpChromeQuick.Size = New-Object System.Drawing.Size(856, 304)
 $tabUsbChr.Controls.Add($grpChromeQuick)
 
+$lblChromeModeBanner = New-Object System.Windows.Forms.Label
+$lblChromeModeBanner.Text = "Mode Ketat Aktif: SEMUA situs internet ('*') diblokir otomatis. HANYA domain di URL Allowlist yang dapat dibuka oleh pengguna."
+$lblChromeModeBanner.Font = $fontNormal
+$lblChromeModeBanner.ForeColor = [System.Drawing.Color]::FromArgb(15, 118, 110)
+$lblChromeModeBanner.Location = New-Object System.Drawing.Point(18, 22)
+$lblChromeModeBanner.Size = New-Object System.Drawing.Size(820, 20)
+$grpChromeQuick.Controls.Add($lblChromeModeBanner)
+
 $lblAllowUrl = New-Object System.Windows.Forms.Label
-$lblAllowUrl.Text = "URL Allowlist (1 domain per baris - Accurate, Office, AnyDesk, dll.):"
-$lblAllowUrl.Font = $fontNormal
-$lblAllowUrl.Location = New-Object System.Drawing.Point(18, 26)
-$lblAllowUrl.Size = New-Object System.Drawing.Size(400, 20)
+$lblAllowUrl.Text = "URL Allowlist (Situs Diizinkan - 1 domain per baris):"
+$lblAllowUrl.Font = $fontBold
+$lblAllowUrl.Location = New-Object System.Drawing.Point(18, 46)
+$lblAllowUrl.Size = New-Object System.Drawing.Size(490, 18)
 $grpChromeQuick.Controls.Add($lblAllowUrl)
 
 $txtChromeAllow = New-Object System.Windows.Forms.TextBox
 $txtChromeAllow.Multiline = $true
 $txtChromeAllow.ScrollBars = "Vertical"
 $txtChromeAllow.Font = $fontMono
-$txtChromeAllow.Location = New-Object System.Drawing.Point(18, 48)
-$txtChromeAllow.Size = New-Object System.Drawing.Size(400, 180)
+$txtChromeAllow.Location = New-Object System.Drawing.Point(18, 66)
+$txtChromeAllow.Size = New-Object System.Drawing.Size(500, 178)
 $grpChromeQuick.Controls.Add($txtChromeAllow)
 
-$lblBlockUrl = New-Object System.Windows.Forms.Label
-$lblBlockUrl.Text = "URL Blocklist (dipakai pada mode blacklist_specific):"
-$lblBlockUrl.Font = $fontNormal
-$lblBlockUrl.Location = New-Object System.Drawing.Point(436, 26)
-$lblBlockUrl.Size = New-Object System.Drawing.Size(400, 20)
-$grpChromeQuick.Controls.Add($lblBlockUrl)
+$lblExtAllow = New-Object System.Windows.Forms.Label
+$lblExtAllow.Text = "Extension Allowlist (ID Ekstensi - 1 ID/baris):"
+$lblExtAllow.Font = $fontBold
+$lblExtAllow.Location = New-Object System.Drawing.Point(534, 46)
+$lblExtAllow.Size = New-Object System.Drawing.Size(304, 18)
+$grpChromeQuick.Controls.Add($lblExtAllow)
 
-$txtChromeBlock = New-Object System.Windows.Forms.TextBox
-$txtChromeBlock.Multiline = $true
-$txtChromeBlock.ScrollBars = "Vertical"
-$txtChromeBlock.Font = $fontMono
-$txtChromeBlock.Location = New-Object System.Drawing.Point(436, 48)
-$txtChromeBlock.Size = New-Object System.Drawing.Size(400, 180)
-$grpChromeQuick.Controls.Add($txtChromeBlock)
+$txtChromeExtAllow = New-Object System.Windows.Forms.TextBox
+$txtChromeExtAllow.Multiline = $true
+$txtChromeExtAllow.ScrollBars = "Vertical"
+$txtChromeExtAllow.Font = $fontMono
+$txtChromeExtAllow.Location = New-Object System.Drawing.Point(534, 66)
+$txtChromeExtAllow.Size = New-Object System.Drawing.Size(304, 178)
+$grpChromeQuick.Controls.Add($txtChromeExtAllow)
 
 $btnSaveChrome = New-Object System.Windows.Forms.Button
 $btnSaveChrome.Text = "Simpan ke config.local.json"
 $btnSaveChrome.BackColor = $colorSecondary
 $btnSaveChrome.ForeColor = [System.Drawing.Color]::White
 $btnSaveChrome.FlatStyle = "Flat"
-$btnSaveChrome.Location = New-Object System.Drawing.Point(18, 242)
-$btnSaveChrome.Size = New-Object System.Drawing.Size(210, 36)
+$btnSaveChrome.Location = New-Object System.Drawing.Point(18, 254)
+$btnSaveChrome.Size = New-Object System.Drawing.Size(205, 36)
 $grpChromeQuick.Controls.Add($btnSaveChrome)
 
 $btnApplyChrome = New-Object System.Windows.Forms.Button
-$btnApplyChrome.Text = "Terapkan Kebijakan Chrome"
+$btnApplyChrome.Text = "Terapkan Browser Policy"
+$btnApplyChrome.Font = $fontBold
 $btnApplyChrome.BackColor = $colorPrimary
 $btnApplyChrome.ForeColor = [System.Drawing.Color]::White
 $btnApplyChrome.FlatStyle = "Flat"
-$btnApplyChrome.Location = New-Object System.Drawing.Point(242, 242)
-$btnApplyChrome.Size = New-Object System.Drawing.Size(215, 36)
+$btnApplyChrome.Location = New-Object System.Drawing.Point(234, 254)
+$btnApplyChrome.Size = New-Object System.Drawing.Size(210, 36)
 $grpChromeQuick.Controls.Add($btnApplyChrome)
 
 $btnRevertChrome = New-Object System.Windows.Forms.Button
-$btnRevertChrome.Text = "Hapus Kebijakan Chrome"
+$btnRevertChrome.Text = "Hapus Kebijakan Browser"
 $btnRevertChrome.BackColor = $colorDanger
 $btnRevertChrome.ForeColor = [System.Drawing.Color]::White
 $btnRevertChrome.FlatStyle = "Flat"
-$btnRevertChrome.Location = New-Object System.Drawing.Point(470, 242)
-$btnRevertChrome.Size = New-Object System.Drawing.Size(185, 36)
+$btnRevertChrome.Location = New-Object System.Drawing.Point(456, 254)
+$btnRevertChrome.Size = New-Object System.Drawing.Size(195, 36)
 $grpChromeQuick.Controls.Add($btnRevertChrome)
 
 $btnPullChromeLive = New-Object System.Windows.Forms.Button
@@ -508,8 +527,8 @@ $btnPullChromeLive.Text = "Baca dari PC (Live)"
 $btnPullChromeLive.BackColor = [System.Drawing.Color]::FromArgb(3, 105, 161)
 $btnPullChromeLive.ForeColor = [System.Drawing.Color]::White
 $btnPullChromeLive.FlatStyle = "Flat"
-$btnPullChromeLive.Location = New-Object System.Drawing.Point(666, 242)
-$btnPullChromeLive.Size = New-Object System.Drawing.Size(170, 36)
+$btnPullChromeLive.Location = New-Object System.Drawing.Point(664, 254)
+$btnPullChromeLive.Size = New-Object System.Drawing.Size(174, 36)
 $grpChromeQuick.Controls.Add($btnPullChromeLive)
 
 # ==============================================================================
@@ -812,7 +831,7 @@ $btnDelApp.Size = New-Object System.Drawing.Size(144, 30)
 $grpAddApp.Controls.Add($btnDelApp)
 
 $lblAppHint = New-Object System.Windows.Forms.Label
-$lblAppHint.Text = "Klik 'Browse .exe' untuk memilih aplikasi langsung dari PC, lalu klik '+ Tambah ke Daftar' dan 'Simpan ke config.local.json'."
+$lblAppHint.Text = "Aplikasi di daftar ini (termasuk Drive D:\ seperti Mindray) otomatis diizinkan di Operator RestrictRun, Defender CFA & Firewall. Aplikasi luar daftar ditolak."
 $lblAppHint.Font = $fontNormal
 $lblAppHint.ForeColor = [System.Drawing.Color]::DimGray
 $lblAppHint.Location = New-Object System.Drawing.Point(12, 108)
@@ -821,39 +840,49 @@ $grpAddApp.Controls.Add($lblAppHint)
 
 $btnSaveAppsLocal = New-Object System.Windows.Forms.Button
 $btnSaveAppsLocal.Text = "Simpan ke config.local.json"
-$btnSaveAppsLocal.Font = $fontBold
-$btnSaveAppsLocal.BackColor = $colorPrimary
+$btnSaveAppsLocal.Font = $fontNormal
+$btnSaveAppsLocal.BackColor = $colorSecondary
 $btnSaveAppsLocal.ForeColor = [System.Drawing.Color]::White
 $btnSaveAppsLocal.FlatStyle = "Flat"
 $btnSaveAppsLocal.Location = New-Object System.Drawing.Point(14, 418)
-$btnSaveAppsLocal.Size = New-Object System.Drawing.Size(215, 36)
+$btnSaveAppsLocal.Size = New-Object System.Drawing.Size(190, 36)
 $tabApps.Controls.Add($btnSaveAppsLocal)
 
+$btnApplyWhitelistNow = New-Object System.Windows.Forms.Button
+$btnApplyWhitelistNow.Text = "Terapkan Whitelist Sekarang"
+$btnApplyWhitelistNow.Font = $fontBold
+$btnApplyWhitelistNow.BackColor = $colorPrimary
+$btnApplyWhitelistNow.ForeColor = [System.Drawing.Color]::White
+$btnApplyWhitelistNow.FlatStyle = "Flat"
+$btnApplyWhitelistNow.Location = New-Object System.Drawing.Point(212, 418)
+$btnApplyWhitelistNow.Size = New-Object System.Drawing.Size(210, 36)
+$tabApps.Controls.Add($btnApplyWhitelistNow)
+
 $btnEditLocalConfig = New-Object System.Windows.Forms.Button
-$btnEditLocalConfig.Text = "Buka config.local.json"
+$btnEditLocalConfig.Text = "Buka config.local"
 $btnEditLocalConfig.BackColor = $colorSecondary
 $btnEditLocalConfig.ForeColor = [System.Drawing.Color]::White
 $btnEditLocalConfig.FlatStyle = "Flat"
-$btnEditLocalConfig.Location = New-Object System.Drawing.Point(242, 418)
-$btnEditLocalConfig.Size = New-Object System.Drawing.Size(185, 36)
+$btnEditLocalConfig.Location = New-Object System.Drawing.Point(430, 418)
+$btnEditLocalConfig.Size = New-Object System.Drawing.Size(135, 36)
 $tabApps.Controls.Add($btnEditLocalConfig)
 
 $btnEditConfig = New-Object System.Windows.Forms.Button
-$btnEditConfig.Text = "Buka config.json (Default)"
+$btnEditConfig.Text = "Buka config.json"
 $btnEditConfig.BackColor = $colorSecondary
 $btnEditConfig.ForeColor = [System.Drawing.Color]::White
 $btnEditConfig.FlatStyle = "Flat"
-$btnEditConfig.Location = New-Object System.Drawing.Point(438, 418)
-$btnEditConfig.Size = New-Object System.Drawing.Size(195, 36)
+$btnEditConfig.Location = New-Object System.Drawing.Point(573, 418)
+$btnEditConfig.Size = New-Object System.Drawing.Size(135, 36)
 $tabApps.Controls.Add($btnEditConfig)
 
 $btnReloadConfig = New-Object System.Windows.Forms.Button
-$btnReloadConfig.Text = "Muat Ulang Konfigurasi"
+$btnReloadConfig.Text = "Muat Ulang"
 $btnReloadConfig.BackColor = $colorSecondary
 $btnReloadConfig.ForeColor = [System.Drawing.Color]::White
 $btnReloadConfig.FlatStyle = "Flat"
-$btnReloadConfig.Location = New-Object System.Drawing.Point(644, 418)
-$btnReloadConfig.Size = New-Object System.Drawing.Size(190, 36)
+$btnReloadConfig.Location = New-Object System.Drawing.Point(716, 418)
+$btnReloadConfig.Size = New-Object System.Drawing.Size(150, 36)
 $tabApps.Controls.Add($btnReloadConfig)
 
 # ==============================================================================
@@ -1137,17 +1166,18 @@ function Populate-GuiFromConfig {
     }
     if ($null -ne $script:Config.usb_storage.mode) {
         $cmbUsbModeMain.SelectedItem = $script:Config.usb_storage.mode
+        Sync-UsbCheckboxesFromMode -Mode $script:Config.usb_storage.mode
     }
-    if ($null -ne $script:Config.chrome_policy.mode) {
-        $cmbChromeModeMain.SelectedItem = $script:Config.chrome_policy.mode
+    if ($null -ne $script:Config.usb_storage -and $null -ne $script:Config.usb_storage.block_wpd_mobile_mtp) {
+        $chkUsbBlockMtp.Checked = [bool]$script:Config.usb_storage.block_wpd_mobile_mtp
     }
 
-    # Isi daftar URL Chrome
+    # Isi daftar URL Allowlist & Extension Allowlist Browser (Strict Whitelist-Only)
     if ($null -ne $script:Config.chrome_policy.url_allowlist) {
         $txtChromeAllow.Text = ($script:Config.chrome_policy.url_allowlist -join "`r`n")
     }
-    if ($null -ne $script:Config.chrome_policy.url_blocklist) {
-        $txtChromeBlock.Text = ($script:Config.chrome_policy.url_blocklist -join "`r`n")
+    if ($null -ne $script:Config.chrome_policy.extension_allowlist) {
+        $txtChromeExtAllow.Text = ($script:Config.chrome_policy.extension_allowlist -join "`r`n")
     }
 
     # Isi ListView Custom Firewall Rules
@@ -1213,18 +1243,24 @@ function Update-DashboardStatus {
         $lblStatWsh.ForeColor = [System.Drawing.Color]::DarkOrange
     }
 
-    # 2. USB Storage
+    # 2. USB Storage (Update status dashboard + badge di Tab USB & Chrome)
     $usbSt = Get-UsbStorageStatus
     $lblStatUsb.Text = $usbSt.Mode
     if ($usbSt.Mode -eq "Disable") {
         $lblStatUsb.Text = "Diblokir (Disable)"
         $lblStatUsb.ForeColor = [System.Drawing.Color]::DarkGreen
+        $lblUsbLiveBadge.Text = "STATUS PC: DIBLOKIR TOTAL"
+        $lblUsbLiveBadge.ForeColor = [System.Drawing.Color]::DarkGreen
     } elseif ($usbSt.Mode -eq "ReadOnly") {
         $lblStatUsb.Text = "Hanya Baca (ReadOnly)"
         $lblStatUsb.ForeColor = [System.Drawing.Color]::DarkGoldenrod
+        $lblUsbLiveBadge.Text = "STATUS PC: HANYA BACA (READ-ONLY)"
+        $lblUsbLiveBadge.ForeColor = [System.Drawing.Color]::DarkGoldenrod
     } else {
         $lblStatUsb.Text = "Aktif (Enable)"
         $lblStatUsb.ForeColor = [System.Drawing.Color]::DarkOrange
+        $lblUsbLiveBadge.Text = "STATUS PC: DIIZINKAN PENUH"
+        $lblUsbLiveBadge.ForeColor = [System.Drawing.Color]::DarkOrange
     }
 
     # 3. Chrome & Edge Policy
@@ -1533,6 +1569,29 @@ function Refresh-SnapshotsDropdown {
     }
 }
 
+function Sync-UsbCheckboxesFromMode {
+    param([string]$Mode)
+    if ($Mode -eq "Disable") {
+        $chkUsbBlock.Checked     = $true
+        $chkUsbReadOnly.Enabled  = $true
+        $chkUsbReadOnly.Checked  = $false
+    } elseif ($Mode -eq "ReadOnly") {
+        $chkUsbBlock.Checked     = $true
+        $chkUsbReadOnly.Enabled  = $true
+        $chkUsbReadOnly.Checked  = $true
+    } else {
+        $chkUsbBlock.Checked     = $false
+        $chkUsbReadOnly.Checked  = $false
+        $chkUsbReadOnly.Enabled  = $false
+    }
+}
+
+function Get-UsbModeFromCheckboxes {
+    if (-not $chkUsbBlock.Checked) { return "Enable" }
+    if ($chkUsbReadOnly.Checked)   { return "ReadOnly" }
+    return "Disable"
+}
+
 function Sync-GuiFromLiveState {
     $script:LiveState = Get-LiveSystemState
     $h = $script:LiveState.Hardening
@@ -1560,15 +1619,14 @@ function Sync-GuiFromLiveState {
 
     $cmbUsbModeMain.SelectedItem = $script:LiveState.Usb.Mode
     if ($cmbUsbModeMain.SelectedIndex -lt 0) { $cmbUsbModeMain.SelectedIndex = 0 }
+    Sync-UsbCheckboxesFromMode -Mode $script:LiveState.Usb.Mode
 
     if ($script:LiveState.Chrome.IsConfigured) {
-        $cmbChromeModeMain.SelectedItem = $script:LiveState.Chrome.Mode
         if ($script:LiveState.Chrome.UrlAllowlist.Count -gt 0) {
             $txtChromeAllow.Text = ($script:LiveState.Chrome.UrlAllowlist -join "`r`n")
         }
-        $cleanBlock = @($script:LiveState.Chrome.UrlBlocklist | Where-Object { $_ -ne "*" })
-        if ($cleanBlock.Count -gt 0) {
-            $txtChromeBlock.Text = ($cleanBlock -join "`r`n")
+        if ($script:LiveState.Chrome.ExtensionAllowlist.Count -gt 0) {
+            $txtChromeExtAllow.Text = ($script:LiveState.Chrome.ExtensionAllowlist -join "`r`n")
         }
     }
 
@@ -1588,7 +1646,7 @@ function Get-ChangeDiffSummary {
     $lines = New-Object System.Collections.ArrayList
 
     if ($SkipModules -notcontains "operator") {
-        [void]$lines.Add("- Akun Kantor & MSI: Terapkan / Verifikasi Admin, Operator & Blokir MSI/CMD/Regedit")
+        [void]$lines.Add("- Akun Kantor & RestrictRun: Verifikasi Admin/Operator, Strict App Whitelist, Blokir MSI/CMD/Regedit")
     }
     if ($SkipModules -notcontains "uac") {
         $cur = if ($live.Hardening.UacHardened) { "Sudah Ketat" } else { "Default" }
@@ -1635,9 +1693,7 @@ function Set-ButtonsEnabled {
     $btnRestoreSnapshot.Enabled = ($Enabled -and $script:Snapshots.Count -gt 0)
     $btnCreateSnapNow.Enabled   = $Enabled
     $btnRefresh.Enabled         = $Enabled
-    $btnUsbDisable.Enabled      = $Enabled
-    $btnUsbReadOnly.Enabled     = $Enabled
-    $btnUsbEnable.Enabled       = $Enabled
+    $btnApplyUsb.Enabled        = $Enabled
     $btnApplyChrome.Enabled     = $Enabled
     $btnRevertChrome.Enabled    = $Enabled
     $btnSaveChrome.Enabled      = $Enabled
@@ -1651,6 +1707,7 @@ function Set-ButtonsEnabled {
     $btnAddApp.Enabled          = $Enabled
     $btnDelApp.Enabled          = $Enabled
     $btnSaveAppsLocal.Enabled   = $Enabled
+    $btnApplyWhitelistNow.Enabled = $Enabled
     $btnUserAdd.Enabled         = $Enabled
     $btnUserRename.Enabled      = $Enabled
     $btnUserRole.Enabled        = $Enabled
@@ -1715,12 +1772,12 @@ $btnLoadTemplate.Add_Click({
     if ($choice -eq [System.Windows.Forms.DialogResult]::Yes) {
         $cmbListApplyMode.SelectedIndex = 0
         $curAllow = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $curBlock = @($txtChromeBlock.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        $curExt   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
         Populate-GuiFromConfig
         $mergedAllow = Merge-UniqueStringLists -Existing $curAllow -Incoming @($script:Config.chrome_policy.url_allowlist)
-        $mergedBlock = Merge-UniqueStringLists -Existing $curBlock -Incoming @($script:Config.chrome_policy.url_blocklist)
-        $txtChromeAllow.Text = ($mergedAllow -join "`r`n")
-        $txtChromeBlock.Text = ($mergedBlock -join "`r`n")
+        $mergedExt   = Merge-UniqueStringLists -Existing $curExt   -Incoming @($script:Config.chrome_policy.extension_allowlist)
+        $txtChromeAllow.Text    = ($mergedAllow -join "`r`n")
+        $txtChromeExtAllow.Text = ($mergedExt -join "`r`n")
     } else {
         $cmbListApplyMode.SelectedIndex = 1
         Populate-GuiFromConfig
@@ -1736,14 +1793,12 @@ $btnGoRestore.Add_Click({
 $btnPullChromeLive.Add_Click({
     $live = Get-LiveSystemState
     if (-not $live.Chrome.IsConfigured) {
-        [System.Windows.Forms.MessageBox]::Show("Saat ini belum ada kebijakan Chrome yang aktif di Registry PC.", "Info Live Chrome", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Saat ini belum ada kebijakan Browser yang aktif di Registry PC.", "Info Live Browser", "OK", "Information") | Out-Null
         return
     }
-    $cmbChromeModeMain.SelectedItem = $live.Chrome.Mode
-    $txtChromeAllow.Text = ($live.Chrome.UrlAllowlist -join "`r`n")
-    $cleanBlk = @($live.Chrome.UrlBlocklist | Where-Object { $_ -ne "*" })
-    $txtChromeBlock.Text = ($cleanBlk -join "`r`n")
-    [System.Windows.Forms.MessageBox]::Show("Daftar URL Chrome yang sedang aktif di Registry PC berhasil ditarik ke editor.", "Berhasil", "OK", "Information") | Out-Null
+    $txtChromeAllow.Text    = ($live.Chrome.UrlAllowlist -join "`r`n")
+    $txtChromeExtAllow.Text = ($live.Chrome.ExtensionAllowlist -join "`r`n")
+    [System.Windows.Forms.MessageBox]::Show("Daftar URL Allowlist & Extension Allowlist yang sedang aktif di Registry PC berhasil ditarik ke editor.", "Berhasil", "OK", "Information") | Out-Null
 })
 
 # ==============================================================================
@@ -2202,7 +2257,7 @@ $btnApply.Add_Click({
     $diffSummary = Get-ChangeDiffSummary `
         -SkipModules $skip `
         -TargetUsbMode $cmbUsbModeMain.SelectedItem.ToString() `
-        -TargetChromeMode $cmbChromeModeMain.SelectedItem.ToString() `
+        -TargetChromeMode "whitelist_only" `
         -ListMode $listMode
 
     $modeMsg = "MENERAPKAN PERUBAHAN (Backup otomatis wajib dibuat di backups\)"
@@ -2256,7 +2311,7 @@ $btnApply.Add_Click({
             -DryRun:$isDry `
             -SkipModules $skip `
             -OverrideUsbMode $cmbUsbModeMain.SelectedItem.ToString() `
-            -OverrideChromeMode $cmbChromeModeMain.SelectedItem.ToString() `
+            -OverrideChromeMode "whitelist_only" `
             -ListApplyMode $listMode `
             -AdminPassword $secAdmPw `
             -OperatorPassword $secOpPw `
@@ -2304,62 +2359,106 @@ $btnRollback.Add_Click({
     }
 })
 
-# Aksi Cepat USB (dengan Backup Snapshot Fail-Safe otomatis)
-$runQuickUsb = {
-    param([string]$TargetMode)
+# Event interaksi Checkbox USB (sub-opsi ReadOnly hanya aktif saat Blokir USB dicentang)
+$chkUsbBlock.Add_CheckedChanged({
+    if ($chkUsbBlock.Checked) {
+        $chkUsbReadOnly.Enabled = $true
+    } else {
+        $chkUsbReadOnly.Checked = $false
+        $chkUsbReadOnly.Enabled = $false
+    }
+})
+
+# Terapkan Kebijakan USB dari Checkbox State (dengan Backup Snapshot Fail-Safe otomatis)
+$btnApplyUsb.Add_Click({
+    $targetMode = Get-UsbModeFromCheckboxes
+    $blockMtp   = [bool]$chkUsbBlockMtp.Checked
+    $isDry      = $chkDryRun.Checked
+
     $tabs.SelectedTab = $tabLogs
     Set-ButtonsEnabled $false
     try {
-        $isDry = $chkDryRun.Checked
         if (-not $isDry) {
-            $snap = New-SystemBackupSnapshot -Reason ("Aksi Cepat USB -> " + $TargetMode) -Callback $script:GuiLogCallback
+            $snap = New-SystemBackupSnapshot -Reason ("Kebijakan USB -> " + $targetMode + " (MTP=" + $blockMtp + ")") -Callback $script:GuiLogCallback
             if (-not $snap.Success) {
                 [System.Windows.Forms.MessageBox]::Show("FAIL-SAFE: Backup gagal dibuat, perubahan USB dibatalkan.", "Backup Gagal", "OK", "Error") | Out-Null
                 return
             }
         }
-        $blockMtp = $true
-        if ($null -ne $script:Config.usb_storage -and $null -ne $script:Config.usb_storage.block_wpd_mobile_mtp) {
-            $blockMtp = [bool]$script:Config.usb_storage.block_wpd_mobile_mtp
-        }
-        $ok = Set-UsbStoragePolicy -Mode $TargetMode -BlockMobileMtp:$blockMtp -DryRun:$isDry -LogCallback $script:GuiLogCallback
+        $ok = Set-UsbStoragePolicy -Mode $targetMode -BlockMobileMtp:$blockMtp -DryRun:$isDry -LogCallback $script:GuiLogCallback
         Refresh-SnapshotsDropdown
         Update-DashboardStatus
         if ($ok) {
-            $cmbUsbModeMain.SelectedItem = $TargetMode
+            $cmbUsbModeMain.SelectedItem = $targetMode
+            Sync-UsbCheckboxesFromMode -Mode $targetMode
         }
     } finally {
         Set-ButtonsEnabled $true
     }
-}
+})
 
-$btnUsbDisable.Add_Click({  & $runQuickUsb "Disable" })
-$btnUsbReadOnly.Add_Click({ & $runQuickUsb "ReadOnly" })
-$btnUsbEnable.Add_Click({   & $runQuickUsb "Enable" })
-
-# Simpan daftar URL Chrome ke config.local.json (Dual JSON - aman untuk Git)
+# Simpan daftar URL & Extension Allowlist Browser ke config.local.json (Strict Whitelist-Only)
 $btnSaveChrome.Add_Click({
     try {
         $allowLines = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $blockLines = @($txtChromeBlock.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        $extLines   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
 
-        $script:Config.chrome_policy.url_allowlist = $allowLines
-        $script:Config.chrome_policy.url_blocklist = $blockLines
-        $script:Config.chrome_policy.mode          = $cmbChromeModeMain.SelectedItem.ToString()
+        $script:Config.chrome_policy.mode                = "whitelist_only"
+        $script:Config.chrome_policy.url_allowlist       = $allowLines
+        $script:Config.chrome_policy.extension_allowlist = $extLines
 
         $partial = [PSCustomObject]@{
             chrome_policy = [PSCustomObject]@{
-                mode          = $script:Config.chrome_policy.mode
-                url_allowlist = @($allowLines)
-                url_blocklist = @($blockLines)
+                mode                = "whitelist_only"
+                url_allowlist       = @($allowLines)
+                extension_allowlist = @($extLines)
             }
         }
         $savedPath = Save-LocalConfigOverride -BaseConfigPath $script:GuiConfigPath -PartialOverride $partial
         Update-DashboardStatus
 
-        [System.Windows.Forms.MessageBox]::Show("Pengaturan Chrome berhasil disimpan ke:`r`n$savedPath`r`n`r`nFile config.json default tetap bersih untuk Git.", "Tersimpan (Dual JSON)", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Pengaturan Browser (Strict Whitelist-Only) berhasil disimpan ke:`r`n$savedPath`r`n`r`nFile config.json default tetap bersih untuk Git.", "Tersimpan (Dual JSON)", "OK", "Information") | Out-Null
     } catch {
         [System.Windows.Forms.MessageBox]::Show("Gagal menyimpan config.local.json: $($_.Exception.Message)", "Error", "OK", "Error") | Out-Null
+    }
+})
+
+# Terapkan Whitelist Aplikasi sekarang (simpan ke config.local.json + update Operator RestrictRun + Defender CFA + Firewall)
+$btnApplyWhitelistNow.Add_Click({
+    $btnSaveAppsLocal.PerformClick()
+    $isDry = $chkDryRun.Checked
+    $tabs.SelectedTab = $tabLogs
+    Set-ButtonsEnabled $false
+    try {
+        if (-not $isDry) {
+            $snap = New-SystemBackupSnapshot -Reason "Sebelum Terapkan Whitelist Aplikasi (RestrictRun + CFA + FW)" -Callback $script:GuiLogCallback
+            if (-not $snap.Success) {
+                [System.Windows.Forms.MessageBox]::Show("FAIL-SAFE: Backup gagal dibuat, proses dibatalkan.", "Backup Gagal", "OK", "Error") | Out-Null
+                return
+            }
+        }
+        # 1. Perbarui Strict App Whitelist (RestrictRun) di profil Operator
+        $opCfg = $script:Config.operator_account
+        if ($null -ne $opCfg -and $opCfg.username -ne "") {
+            $allowedExes = Get-OperatorAllowedExeNames -Config $script:Config
+            $doCmd = ($opCfg.block_cmd_for_operator -eq $true)
+            $doReg = ($opCfg.block_regedit_for_operator -eq $true)
+            $doExt = ($opCfg.show_file_extensions_for_operator -eq $true)
+            $doRes = ($opCfg.strict_app_whitelist_for_operator -eq $true)
+            if ($isDry) {
+                & $script:GuiLogCallback "[SIMULASI] Sinkronkan RestrictRun Operator ($($allowedExes.Count) .exe diizinkan)" "SIMULASI"
+            } else {
+                Invoke-OperatorUserHivePolicy -Username $opCfg.username -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -StrictAppWhitelist:$doRes -AllowedExeNames $allowedExes -Callback $script:GuiLogCallback
+            }
+        }
+        # 2. Perbarui Defender CFA Whitelist & Windows Firewall
+        Invoke-DefenderAndWhitelistHardening -Config $script:Config -SysInfo $script:SysInfo -DryRun:$isDry -Callback $script:GuiLogCallback
+        Invoke-FirewallHardening -Config $script:Config -DryRun:$isDry -Callback $script:GuiLogCallback
+        Refresh-SnapshotsDropdown
+        Update-DashboardStatus
+        [System.Windows.Forms.MessageBox]::Show("Whitelist Aplikasi berhasil diterapkan ke Operator (RestrictRun), Defender CFA, dan Firewall!", "Whitelist Aktif", "OK", "Information") | Out-Null
+    } finally {
+        Set-ButtonsEnabled $true
     }
 })
 
@@ -2501,7 +2600,7 @@ $btnDisableSsh.Add_Click({
     }
 })
 
-# Terapkan Kebijakan Chrome saja (dengan Backup Snapshot Fail-Safe otomatis)
+# Terapkan Kebijakan Browser saja (Strict Whitelist-Only + Backup Snapshot Fail-Safe otomatis)
 $btnApplyChrome.Add_Click({
     $tabs.SelectedTab = $tabLogs
     Set-ButtonsEnabled $false
@@ -2509,17 +2608,17 @@ $btnApplyChrome.Add_Click({
         $isDry = $chkDryRun.Checked
         $listMode = if ($cmbListApplyMode.SelectedIndex -eq 1) { "Replace" } else { "Merge" }
         if (-not $isDry) {
-            $snap = New-SystemBackupSnapshot -Reason ("Aksi Cepat Chrome (" + $listMode + ")") -Callback $script:GuiLogCallback
+            $snap = New-SystemBackupSnapshot -Reason ("Kebijakan Browser Whitelist-Only (" + $listMode + ")") -Callback $script:GuiLogCallback
             if (-not $snap.Success) {
-                [System.Windows.Forms.MessageBox]::Show("FAIL-SAFE: Backup gagal dibuat, perubahan Chrome dibatalkan.", "Backup Gagal", "OK", "Error") | Out-Null
+                [System.Windows.Forms.MessageBox]::Show("FAIL-SAFE: Backup gagal dibuat, perubahan Browser dibatalkan.", "Backup Gagal", "OK", "Error") | Out-Null
                 return
             }
         }
         $allowLines = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $blockLines = @($txtChromeBlock.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $script:Config.chrome_policy.url_allowlist = $allowLines
-        $script:Config.chrome_policy.url_blocklist = $blockLines
-        $script:Config.chrome_policy.mode          = $cmbChromeModeMain.SelectedItem.ToString()
+        $extLines   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        $script:Config.chrome_policy.mode                = "whitelist_only"
+        $script:Config.chrome_policy.url_allowlist       = $allowLines
+        $script:Config.chrome_policy.extension_allowlist = $extLines
 
         Set-ChromePolicy -ChromeConfig $script:Config.chrome_policy -ApplyMode $listMode -DryRun:$isDry -LogCallback $script:GuiLogCallback | Out-Null
         Refresh-SnapshotsDropdown
@@ -2536,7 +2635,7 @@ $btnRevertChrome.Add_Click({
     try {
         $isDry = $chkDryRun.Checked
         if (-not $isDry) {
-            $snap = New-SystemBackupSnapshot -Reason "Sebelum Hapus Kebijakan Chrome" -Callback $script:GuiLogCallback
+            $snap = New-SystemBackupSnapshot -Reason "Sebelum Hapus Kebijakan Browser" -Callback $script:GuiLogCallback
             if (-not $snap.Success) { return }
         }
         Reset-ChromePolicy -DryRun:$isDry -LogCallback $script:GuiLogCallback | Out-Null
@@ -2553,6 +2652,6 @@ $btnRevertChrome.Add_Click({
 Populate-GuiFromConfig
 Sync-GuiFromLiveState
 Update-DashboardStatus
-& $script:GuiLogCallback "Toolkit v2.0.0 siap. Checkbox & status disinkronkan dengan kondisi aktual PC (Live State). Klik 'Muat Template Kantor' untuk menerapkan baseline config.json." "INFO"
+& $script:GuiLogCallback "Toolkit v2.1.0 siap. Mode Strict App Whitelist (Operator), Strict Browser Whitelist-Only, & Kontrol USB Checkbox aktif." "INFO"
 
 [void]$form.ShowDialog()

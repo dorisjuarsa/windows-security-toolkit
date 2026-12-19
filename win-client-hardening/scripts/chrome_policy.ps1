@@ -290,8 +290,8 @@ function Set-ChromePolicy {
             Write-ChromeLog "[SIMULASI] Pastikan key $script:ChromePolicyRoot tersedia." "SIMULASI" $LogCallback
         }
 
-        # 1. Tentukan daftar blokir & izin URL berdasarkan mode
-        $mode = "blacklist_specific"
+        # 1. Tentukan daftar blokir & izin URL berdasarkan mode (default v2.1: whitelist_only)
+        $mode = "whitelist_only"
         if ($null -ne $ChromeConfig.mode -and $ChromeConfig.mode -ne "") {
             $mode = $ChromeConfig.mode.ToString().Trim().ToLower()
         }

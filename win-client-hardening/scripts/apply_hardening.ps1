@@ -787,21 +787,69 @@ function Invoke-OperatorAccountHardening {
         }
     }
 
-    # 4. Kebijakan khusus profil akun Operator (Blokir CMD, Blokir Regedit, Tampilkan Ekstensi File)
-    #    Hanya diterapkan pada hive Registry milik Operator (Admin & Admin VM tetap bebas penuh!)
-    $doCmd  = ($opCfg.block_cmd_for_operator -eq $true)
-    $doReg  = ($opCfg.block_regedit_for_operator -eq $true)
-    $doExt  = ($opCfg.show_file_extensions_for_operator -eq $true)
+    # 4. Kebijakan khusus profil akun Operator (Blokir CMD, Blokir Regedit, Tampilkan Ekstensi, Strict App Whitelist / RestrictRun)
+    #    Hanya diterapkan pada hive Registry milik Operator (Admin & Admin VM tetap bebas 100%!)
+    $doCmd        = ($opCfg.block_cmd_for_operator -eq $true)
+    $doReg        = ($opCfg.block_regedit_for_operator -eq $true)
+    $doExt        = ($opCfg.show_file_extensions_for_operator -eq $true)
+    $doRestrict   = ($opCfg.strict_app_whitelist_for_operator -eq $true)
+    $allowedExes  = Get-OperatorAllowedExeNames -Config $Config
 
-    if (($doCmd -or $doReg -or $doExt) -and $targetUser -ne "") {
+    if (($doCmd -or $doReg -or $doExt -or $doRestrict) -and $targetUser -ne "") {
         if ($env:USERNAME -ieq $targetUser) {
-            Write-HardeningLog "Keamanan: Anda sedang login sebagai '$targetUser'. Pembatasan CMD/Regedit dilewati agar tidak memblokir sesi aktif." "WARN" $Callback
+            Write-HardeningLog "Keamanan: Anda sedang login sebagai '$targetUser'. Pembatasan profil Operator dilewati agar tidak memblokir sesi aktif." "WARN" $Callback
         } elseif ($DryRun) {
-            Write-HardeningLog "[SIMULASI] Terapkan kebijakan khusus hive profil '$targetUser': DisableCMD=$doCmd, DisableRegistryTools=$doReg, HideFileExt=0 ($doExt)." "SIMULASI" $Callback
+            Write-HardeningLog "[SIMULASI] Terapkan kebijakan khusus hive profil '$targetUser': DisableCMD=$doCmd, DisableRegistryTools=$doReg, HideFileExt=0 ($doExt), StrictAppWhitelist(RestrictRun)=$doRestrict ($($allowedExes.Count) .exe diizinkan)." "SIMULASI" $Callback
         } else {
-            Invoke-OperatorUserHivePolicy -Username $targetUser -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -Callback $Callback
+            Invoke-OperatorUserHivePolicy -Username $targetUser -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -StrictAppWhitelist:$doRestrict -AllowedExeNames $allowedExes -Callback $Callback
         }
     }
+}
+
+# ==============================================================================
+# FUNGSI BANTU KUMPULKAN NAMA FILE .EXE DIIZINKAN UNTUK RESTRICT_RUN OPERATOR
+# ==============================================================================
+function Get-OperatorAllowedExeNames {
+    param([PSObject]$Config)
+
+    $seen = @{}
+    $list = @()
+
+    $addExe = {
+        param([string]$raw)
+        if ([string]::IsNullOrWhiteSpace($raw)) { return }
+        $leaf = Split-Path -Leaf $raw.Trim()
+        if ([string]::IsNullOrWhiteSpace($leaf)) { return }
+        $low = $leaf.ToLower()
+        if (-not $seen.ContainsKey($low)) {
+            $seen[$low] = $true
+            $list += $leaf
+        }
+    }
+
+    # 1. Aplikasi bawaan Windows terpercaya dari config (Explorer, Printer, Calc, Notepad, Browser, dll.)
+    if ($null -ne $Config.operator_account -and $null -ne $Config.operator_account.restrict_run_windows_essentials) {
+        foreach ($wExe in @($Config.operator_account.restrict_run_windows_essentials)) {
+            & $addExe ([string]$wExe)
+        }
+    } else {
+        # Fallback aman bila config lama belum memuat daftar bawaan Windows
+        foreach ($wExe in @("explorer.exe","chrome.exe","msedge.exe","notepad.exe","calc.exe","CalculatorApp.exe","mspaint.exe","SnippingTool.exe","rundll32.exe","dllhost.exe","splwow64.exe","printui.exe","PrintDialog.exe","ApplicationFrameHost.exe","ShellExperienceHost.exe","StartMenuExperienceHost.exe","SearchApp.exe","SearchHost.exe","SystemSettings.exe","LockApp.exe","sihost.exe","ctfmon.exe","RuntimeBroker.exe","conhost.exe","taskhostw.exe")) {
+            & $addExe $wExe
+        }
+    }
+
+    # 2. Seluruh aplikasi dari whitelisted_apps (Accurate, Office 2021, AnyDesk, Mindray D:\, dll.)
+    if ($null -ne $Config.whitelisted_apps) {
+        foreach ($app in @($Config.whitelisted_apps)) {
+            if ($null -eq $app -or $null -eq $app.paths) { continue }
+            foreach ($p in @($app.paths)) {
+                & $addExe ([string]$p)
+            }
+        }
+    }
+
+    return $list
 }
 
 # ==============================================================================
@@ -860,12 +908,14 @@ function Invoke-OperatorUserHivePolicy {
         [switch]$BlockCmd,
         [switch]$BlockRegedit,
         [switch]$ShowFileExt,
+        [switch]$StrictAppWhitelist,
+        [string[]]$AllowedExeNames = @(),
         [scriptblock]$Callback = $null
     )
 
     $uObj = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
     if ($null -eq $uObj) {
-        Write-HardeningLog "Profil akun '$Username' belum ditemukan di sistem. Kebijakan CMD/Regedit dilewati." "WARN" $Callback
+        Write-HardeningLog "Profil akun '$Username' belum ditemukan di sistem. Kebijakan profil Operator dilewati." "WARN" $Callback
         return
     }
 
@@ -885,7 +935,7 @@ function Invoke-OperatorUserHivePolicy {
                 Write-HardeningLog "NTUSER.DAT milik '$Username' tidak dapat dimuat. Login sekali sebagai '$Username' lalu jalankan ulang modul Akun." "WARN" $Callback
                 return
             }
-            $loadProc = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, $ntUser) -Wait -PassThru -WindowStyle Hidden
+            $loadProc = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, "`"$ntUser`"") -Wait -PassThru -WindowStyle Hidden
             if ($loadProc.ExitCode -ne 0) {
                 Write-HardeningLog "Gagal mount hive NTUSER.DAT milik '$Username' (ExitCode=$($loadProc.ExitCode))." "WARN" $Callback
                 return
@@ -897,7 +947,6 @@ function Invoke-OperatorUserHivePolicy {
         if ($BlockCmd) {
             $cmdPol = Join-Path $hiveRoot "Software\Policies\Microsoft\Windows\System"
             if (-not (Test-Path $cmdPol)) { New-Item -Path $cmdPol -Force | Out-Null }
-            # DisableCMD = 1 -> Blokir Command Prompt interaktif (skrip .bat sistem tetap bisa jalan bila diperlukan)
             Set-ItemProperty -Path $cmdPol -Name "DisableCMD" -Value 1 -Type DWord -Force
         }
 
@@ -913,7 +962,40 @@ function Invoke-OperatorUserHivePolicy {
             Set-ItemProperty -Path $advPol -Name "HideFileExt" -Value 0 -Type DWord -Force
         }
 
-        Write-HardeningLog "Kebijakan khusus profil '$Username' diterapkan (Blokir CMD=$BlockCmd, Blokir Regedit=$BlockRegedit, Tampilkan Ekstensi=$ShowFileExt). Akun Admin tetap bebas." "OK" $Callback
+        # Strict Application Whitelist (RestrictRun) KHUSUS profil Operator:
+        # Hanya .exe bawaan Windows terpercaya + daftar Whitelist App (Accurate, Office, AnyDesk, Mindray D:\, dll.)
+        # yang boleh dibuka oleh Operator. Aplikasi lain (notepad++.exe, game, dll.) langsung ditolak.
+        $expPolPath = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+        $restrictSubKey = Join-Path $expPolPath "RestrictRun"
+
+        if ($StrictAppWhitelist -and $AllowedExeNames.Count -gt 0) {
+            if (-not (Test-Path $expPolPath)) { New-Item -Path $expPolPath -Force | Out-Null }
+            Set-ItemProperty -Path $expPolPath -Name "RestrictRun" -Value 1 -Type DWord -Force
+
+            if (Test-Path $restrictSubKey) {
+                Remove-Item -Path $restrictSubKey -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            New-Item -Path $restrictSubKey -Force | Out-Null
+
+            $idx = 1
+            foreach ($exeName in $AllowedExeNames) {
+                $cleanExe = $exeName.ToString().Trim()
+                if ($cleanExe -ne "") {
+                    New-ItemProperty -Path $restrictSubKey -Name ([string]$idx) -Value $cleanExe -PropertyType String -Force | Out-Null
+                    $idx++
+                }
+            }
+            Write-HardeningLog "Strict App Whitelist (RestrictRun) diterapkan untuk '$Username': $($AllowedExeNames.Count) file .exe diizinkan (termasuk bawaan Windows & Whitelist App). Aplikasi lain diblokir!" "OK" $Callback
+        } else {
+            if (Test-Path $expPolPath) {
+                Remove-ItemProperty -Path $expPolPath -Name "RestrictRun" -ErrorAction SilentlyContinue
+            }
+            if (Test-Path $restrictSubKey) {
+                Remove-Item -Path $restrictSubKey -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+
+        Write-HardeningLog "Kebijakan khusus profil '$Username' diterapkan (Blokir CMD=$BlockCmd, Blokir Regedit=$BlockRegedit, Tampilkan Ekstensi=$ShowFileExt, RestrictRun=$StrictAppWhitelist). Akun Admin tetap bebas." "OK" $Callback
     } catch {
         Write-HardeningLog "Gagal menerapkan kebijakan profil '$Username': $($_.Exception.Message)" "WARN" $Callback
     } finally {
