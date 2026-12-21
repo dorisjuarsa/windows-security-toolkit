@@ -1,15 +1,16 @@
 <#
 .SYNOPSIS
-    Modul Manajemen User Lokal Windows 10/11 (Pro & Home) dengan Pagar Pengaman Anti-Lockout.
+    Modul Manajemen User Lokal Windows 10/11 (Pro & Home) - Role Service & Operator.
 .DESCRIPTION
-    Menyediakan fungsi lengkap untuk melihat daftar user, menambah user, mengubah nama tampilan
-    (Full Name), rename username, mengubah peran (Administrator <-> Standard User), reset password,
-    aktifkan/nonaktifkan akun, serta menghapus akun.
+    Mengelola akun lokal kantor dengan 2 Role resmi:
+      - Service  : Hak penuh Administrator Windows (tim IT / teknisi)
+      - Operator : Standard User dengan pembatasan kebijakan Operator (karyawan harian)
 
     PAGAR PENGAMAN ANTI-LOCKOUT:
-      1. Melarang menghapus, menonaktifkan, atau menurunkan hak akun yang sedang login.
-      2. Melarang menghapus, menonaktifkan, atau menurunkan akun Administrator aktif terakhir.
-      3. Melindungi akun bawaan Windows (Administrator built-in, Guest, DefaultAccount, WDAGUtilityAccount).
+      1. Akun bawaan sistem Windows (Administrator built-in, Guest, DefaultAccount, WDAGUtilityAccount)
+         disembunyikan rapat dari tampilan GUI (-ExcludeBuiltIn) dan dilindungi dari ubah/hapus.
+      2. Melarang menghapus, menonaktifkan, atau menurunkan hak akun yang sedang login.
+      3. Melarang menghapus, menonaktifkan, atau menurunkan akun Service aktif terakhir.
       4. Semua aksi dicatat di logs\user_mgmt_YYYYMMDD.log (password tidak pernah dicatat!).
 #>
 
@@ -56,7 +57,19 @@ function Get-UserMgrGroupNameBySid {
     }
 }
 
+function Resolve-StandardRoleName {
+    param([string]$RawRole)
+    if ($RawRole -ieq "Service" -or $RawRole -ieq "Administrator") {
+        return "Service"
+    }
+    return "Operator"
+}
+
 function Get-LocalUsersDetailed {
+    param(
+        [switch]$ExcludeBuiltIn
+    )
+
     $list = @()
     $adminGrp = Get-UserMgrGroupNameBySid -SidString "S-1-5-32-544"
     $adminMembers = @()
@@ -73,12 +86,18 @@ function Get-LocalUsersDetailed {
         $sidStr = ""
         if ($null -ne $u.SID) { $sidStr = $u.SID.Value }
         $isBuiltIn = ($sidStr -match "-(500|501|503|504)$" -or $u.Name -in @("Administrator", "Guest", "DefaultAccount", "WDAGUtilityAccount"))
-        $isCurr = ($u.Name -ieq $env:USERNAME)
 
+        if ($ExcludeBuiltIn -and $isBuiltIn) {
+            continue
+        }
+
+        $isCurr = ($u.Name -ieq $env:USERNAME)
         $notes = @()
         if ($isCurr)    { $notes += "Sedang Login" }
         if ($isBuiltIn) { $notes += "Bawaan Windows" }
-        if ($notes.Count -eq 0) { $notes += "Akun Lokal" }
+        if ($notes.Count -eq 0) {
+            if ($isAdm) { $notes += "Akun Service IT" } else { $notes += "Akun Operator Kantor" }
+        }
 
         $list += New-Object PSObject -Property @{
             Name          = $u.Name
@@ -87,7 +106,7 @@ function Get-LocalUsersDetailed {
             StatusLabel   = if ($u.Enabled) { "Aktif" } else { "Nonaktif" }
             Description   = if ($null -ne $u.Description) { $u.Description } else { "" }
             IsAdmin       = $isAdm
-            Role          = if ($isAdm) { "Administrator" } else { "Standard User" }
+            Role          = if ($isAdm) { "Service" } else { "Operator" }
             IsCurrentUser = $isCurr
             IsBuiltIn     = $isBuiltIn
             Notes         = ($notes -join ", ")
@@ -97,8 +116,8 @@ function Get-LocalUsersDetailed {
     return $list
 }
 
-function Get-ActiveAdministratorCount {
-    $all = Get-LocalUsersDetailed
+function Get-ActiveServiceAccountCount {
+    $all = Get-LocalUsersDetailed -ExcludeBuiltIn
     return @($all | Where-Object { $_.IsAdmin -eq $true -and $_.Enabled -eq $true }).Count
 }
 
@@ -107,14 +126,16 @@ function New-ManagedLocalUser {
         [Parameter(Mandatory = $true)][string]$Username,
         [Parameter(Mandatory = $true)][securestring]$Password,
         [string]$FullName = "",
-        [string]$Description = "Akun lokal (WinClientHardening Toolkit)",
-        [ValidateSet("Administrator", "Standard User")]
-        [string]$Role = "Standard User",
+        [string]$Description = "Akun kantor (WinClientHardening)",
+        [ValidateSet("Service", "Operator", "Administrator", "Standard User")]
+        [string]$Role = "Operator",
         [bool]$PasswordNeverExpires = $true,
         [scriptblock]$Callback = $null
     )
 
     $uname = $Username.Trim()
+    $normRole = Resolve-StandardRoleName -RawRole $Role
+
     if ($uname -eq "" -or $uname -match '[\\/\[\]:;|=,+*?<>"]') {
         return New-Object PSObject -Property @{ Success = $false; Message = "Username tidak valid (mengandung karakter terlarang atau kosong)." }
     }
@@ -138,12 +159,12 @@ function New-ManagedLocalUser {
         $adminGrp = Get-UserMgrGroupNameBySid -SidString "S-1-5-32-544"
 
         Add-LocalGroupMember -Group $usersGrp -Member $uname -ErrorAction SilentlyContinue
-        if ($Role -eq "Administrator") {
+        if ($normRole -eq "Service") {
             Add-LocalGroupMember -Group $adminGrp -Member $uname -ErrorAction Stop
         }
 
-        Write-UserMgrLog "Akun baru '$uname' (Peran: $Role) berhasil dibuat." "OK" $Callback
-        return New-Object PSObject -Property @{ Success = $true; Message = "Akun '$uname' ($Role) berhasil dibuat." }
+        Write-UserMgrLog "Akun baru '$uname' (Role: $normRole) berhasil dibuat." "OK" $Callback
+        return New-Object PSObject -Property @{ Success = $true; Role = $normRole; Message = "Akun '$uname' (Role: $normRole) berhasil dibuat." }
     } catch {
         Write-UserMgrLog "Gagal membuat akun '$uname': $($_.Exception.Message)" "ERROR" $Callback
         return New-Object PSObject -Property @{ Success = $false; Message = $_.Exception.Message }
@@ -181,7 +202,7 @@ function Rename-ManagedLocalUser {
                 return New-Object PSObject -Property @{ Success = $false; Message = "Username baru mengandung karakter terlarang." }
             }
             if ($null -ne (Get-LocalUser -Name $newU -ErrorAction SilentlyContinue)) {
-                return New-Object PSObject -Property @{ Success = $false; Message = "Username '$newU' sudah dipakai akun lain (termasuk built-in Administrator)." }
+                return New-Object PSObject -Property @{ Success = $false; Message = "Username '$newU' sudah dipakai akun lain." }
             }
 
             Rename-LocalUser -Name $activeName -NewName $newU -ErrorAction Stop
@@ -200,7 +221,7 @@ function Set-ManagedLocalUserRole {
     param(
         [Parameter(Mandatory = $true)][string]$Username,
         [Parameter(Mandatory = $true)]
-        [ValidateSet("Administrator", "Standard User")]
+        [ValidateSet("Service", "Operator", "Administrator", "Standard User")]
         [string]$NewRole,
         [scriptblock]$Callback = $null
     )
@@ -211,18 +232,19 @@ function Set-ManagedLocalUserRole {
         return New-Object PSObject -Property @{ Success = $false; Message = "Akun '$Username' tidak ditemukan." }
     }
 
+    $normRole = Resolve-StandardRoleName -RawRole $NewRole
     $adminGrp = Get-UserMgrGroupNameBySid -SidString "S-1-5-32-544"
     $usersGrp = Get-UserMgrGroupNameBySid -SidString "S-1-5-32-545"
 
-    if ($NewRole -eq "Standard User") {
+    if ($normRole -eq "Operator") {
         if ($target.IsCurrentUser) {
             return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): Tidak boleh menurunkan hak akun yang sedang Anda pakai login!" }
         }
         if ($target.IsBuiltIn) {
             return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK: Peran akun bawaan sistem '$($target.Name)' tidak boleh diubah." }
         }
-        if ($target.IsAdmin -and $target.Enabled -and (Get-ActiveAdministratorCount) -le 1) {
-            return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): '$($target.Name)' adalah satu-satunya akun Administrator aktif!" }
+        if ($target.IsAdmin -and $target.Enabled -and (Get-ActiveServiceAccountCount) -le 1) {
+            return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): '$($target.Name)' adalah satu-satunya akun Service aktif!" }
         }
 
         try {
@@ -230,8 +252,8 @@ function Set-ManagedLocalUserRole {
                 Remove-LocalGroupMember -Group $adminGrp -Member $target.Name -ErrorAction Stop
             }
             Add-LocalGroupMember -Group $usersGrp -Member $target.Name -ErrorAction SilentlyContinue
-            Write-UserMgrLog "Peran akun '$($target.Name)' diubah menjadi Standard User." "OK" $Callback
-            return New-Object PSObject -Property @{ Success = $true; Message = "Akun '$($target.Name)' kini berstatus Standard User." }
+            Write-UserMgrLog "Role akun '$($target.Name)' diubah menjadi Operator." "OK" $Callback
+            return New-Object PSObject -Property @{ Success = $true; Role = "Operator"; Message = "Akun '$($target.Name)' kini ber-Role Operator." }
         } catch {
             Write-UserMgrLog "Gagal mengubah peran '$($target.Name)': $($_.Exception.Message)" "ERROR" $Callback
             return New-Object PSObject -Property @{ Success = $false; Message = $_.Exception.Message }
@@ -241,8 +263,8 @@ function Set-ManagedLocalUserRole {
             if (-not $target.IsAdmin) {
                 Add-LocalGroupMember -Group $adminGrp -Member $target.Name -ErrorAction Stop
             }
-            Write-UserMgrLog "Peran akun '$($target.Name)' diubah menjadi Administrator." "OK" $Callback
-            return New-Object PSObject -Property @{ Success = $true; Message = "Akun '$($target.Name)' kini berstatus Administrator." }
+            Write-UserMgrLog "Role akun '$($target.Name)' diubah menjadi Service (Administrator penuh)." "OK" $Callback
+            return New-Object PSObject -Property @{ Success = $true; Role = "Service"; Message = "Akun '$($target.Name)' kini ber-Role Service (Administrator penuh)." }
         } catch {
             Write-UserMgrLog "Gagal menaikkan peran '$($target.Name)': $($_.Exception.Message)" "ERROR" $Callback
             return New-Object PSObject -Property @{ Success = $false; Message = $_.Exception.Message }
@@ -284,8 +306,11 @@ function Set-ManagedLocalUserEnabled {
         if ($target.IsCurrentUser) {
             return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): Tidak boleh menonaktifkan akun yang sedang dipakai login!" }
         }
-        if ($target.IsAdmin -and $target.Enabled -and (Get-ActiveAdministratorCount) -le 1) {
-            return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): Tidak boleh menonaktifkan Administrator aktif terakhir!" }
+        if ($target.IsBuiltIn) {
+            return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK: Akun bawaan sistem '$($target.Name)' dilindungi." }
+        }
+        if ($target.IsAdmin -and $target.Enabled -and (Get-ActiveServiceAccountCount) -le 1) {
+            return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): Tidak boleh menonaktifkan akun Service aktif terakhir!" }
         }
     }
 
@@ -308,6 +333,7 @@ function Set-ManagedLocalUserEnabled {
 function Remove-ManagedLocalUser {
     param(
         [Parameter(Mandatory = $true)][string]$Username,
+        [switch]$RemoveProfile,
         [scriptblock]$Callback = $null
     )
 
@@ -323,14 +349,31 @@ function Remove-ManagedLocalUser {
     if ($target.IsBuiltIn) {
         return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK: Akun bawaan sistem Windows ('$($target.Name)') tidak boleh dihapus." }
     }
-    if ($target.IsAdmin -and $target.Enabled -and (Get-ActiveAdministratorCount) -le 1) {
-        return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): Tidak boleh menghapus Administrator aktif terakhir!" }
+    if ($target.IsAdmin -and $target.Enabled -and (Get-ActiveServiceAccountCount) -le 1) {
+        return New-Object PSObject -Property @{ Success = $false; Message = "DITOLAK (Anti-Lockout): Tidak boleh menghapus akun Service aktif terakhir!" }
     }
 
     try {
+        $profileMsg = "folder profil C:\Users tidak dihapus"
+        if ($RemoveProfile -and $target.SID -ne "") {
+            try {
+                $profObj = Get-CimInstance -ClassName Win32_UserProfile -ErrorAction SilentlyContinue | Where-Object { $_.SID -eq $target.SID -and -not $_.Loaded } | Select-Object -First 1
+                if ($null -ne $profObj) {
+                    $profObj | Remove-CimInstance -ErrorAction Stop
+                    $profileMsg = "folder profil C:\Users ikut dibersihkan"
+                    Write-UserMgrLog "Folder profil milik '$($target.Name)' ($($profObj.LocalPath)) berhasil dibersihkan." "OK" $Callback
+                } else {
+                    $profileMsg = "profil belum dibuat atau sedang dimuat"
+                }
+            } catch {
+                $profileMsg = "peringatan hapus profil: $($_.Exception.Message)"
+                Write-UserMgrLog "Peringatan saat menghapus profil '$($target.Name)': $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+
         Remove-LocalUser -Name $target.Name -ErrorAction Stop
-        Write-UserMgrLog "Akun lokal '$($target.Name)' berhasil dihapus." "OK" $Callback
-        return New-Object PSObject -Property @{ Success = $true; Message = "Akun '$($target.Name)' berhasil dihapus (folder profil C:\Users tidak dihapus otomatis)." }
+        Write-UserMgrLog "Akun lokal '$($target.Name)' berhasil dihapus ($profileMsg)." "OK" $Callback
+        return New-Object PSObject -Property @{ Success = $true; Message = "Akun '$($target.Name)' berhasil dihapus ($profileMsg)." }
     } catch {
         Write-UserMgrLog "Gagal menghapus akun '$($target.Name)': $($_.Exception.Message)" "ERROR" $Callback
         return New-Object PSObject -Property @{ Success = $false; Message = $_.Exception.Message }

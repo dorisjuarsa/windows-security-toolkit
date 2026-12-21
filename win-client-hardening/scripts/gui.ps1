@@ -99,7 +99,7 @@ $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.
 # FORM UTAMA
 # ==============================================================================
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.1.0"
+$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.0"
 $form.Size = New-Object System.Drawing.Size(940, 770)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedSingle"
@@ -117,7 +117,7 @@ $pnlHeader.BackColor = $colorHeaderBg
 $form.Controls.Add($pnlHeader)
 
 $lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = "Windows 10/11 Client Security Hardening Toolkit v2.1"
+$lblTitle.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2"
 $lblTitle.Font = $fontTitle
 $lblTitle.ForeColor = [System.Drawing.Color]::White
 $lblTitle.Location = New-Object System.Drawing.Point(18, 10)
@@ -268,10 +268,10 @@ function New-ModuleCheckbox {
 }
 
 $m = $script:Config.modules
-$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Admin & Operator + Strict Whitelist App, Blokir MSI/CMD/Regedit)" -Checked ([bool]$m.enable_operator_account_hardening)
+$chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Service & Operator + Role-Based RestrictRun, Blokir CMD/Regedit)" -Checked ([bool]$m.enable_operator_account_hardening)
 $chkOperator.Size = New-Object System.Drawing.Size(780, 24)
-$chkUac        = New-ModuleCheckbox -X 18 -Y 58  -Text "2. Hardening UAC (Wajib password Admin di Secure Desktop)" -Checked ([bool]$m.enable_uac_hardening)
-$chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware, Blokir .exe Downloads/AppData (SRP), Auto Screen Lock & Kunci ACL" -Checked ([bool]$m.enable_ransomware_script_protection)
+$chkUac        = New-ModuleCheckbox -X 18 -Y 58  -Text "2. Hardening UAC (Wajib password Service di Secure Desktop)" -Checked ([bool]$m.enable_uac_hardening)
+$chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware (Blokir WSH, SMBv1, AutoRun, LLMNR), Auto Screen Lock & Kunci ACL" -Checked ([bool]$m.enable_ransomware_script_protection)
 $chkRansomware.Size = New-Object System.Drawing.Size(780, 24)
 $chkOffice     = New-ModuleCheckbox -X 18 -Y 118 -Text "4. Keamanan Macro & Protected View Microsoft Office 2021" -Checked ([bool]$m.enable_office_macro_hardening)
 $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA + Whitelist (Accurate, Office 2021, AnyDesk)" -Checked ([bool]$m.enable_defender_cfa)
@@ -279,7 +279,7 @@ $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blo
 $chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & Transfer File HP/MTP (Mouse/Keyboard Aman):" -Checked ([bool]$m.enable_usb_control)
 $chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Chrome & Edge (Strict Whitelist-Only: blokir '*' diluar Allowlist)" -Checked ([bool]$m.enable_chrome_policy)
 $chkChrome.Size = New-Object System.Drawing.Size(780, 24)
-$chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Admin IT via SSH - Hanya Admin & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
+$chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Service IT via SSH - Hanya Service & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
 $chkSsh.Size   = New-Object System.Drawing.Size(780, 24)
 
 $cmbUsbModeMain = New-Object System.Windows.Forms.ComboBox
@@ -653,7 +653,7 @@ $grpCustomFw.Controls.Add($lblFwHint)
 
 # GroupBox OpenSSH Editor
 $grpSshEditor = New-Object System.Windows.Forms.GroupBox
-$grpSshEditor.Text = "Pengaturan OpenSSH Server (Remote Admin IT)"
+$grpSshEditor.Text = "Pengaturan OpenSSH Server (Remote Service IT)"
 $grpSshEditor.Font = $fontBold
 $grpSshEditor.Location = New-Object System.Drawing.Point(14, 246)
 $grpSshEditor.Size = New-Object System.Drawing.Size(856, 174)
@@ -666,7 +666,7 @@ $txtSshPort.Location = New-Object System.Drawing.Point(14, 40)
 $txtSshPort.Size = New-Object System.Drawing.Size(80, 24)
 $grpSshEditor.Controls.Add($txtSshPort)
 
-New-SmallLabel $grpSshEditor 108 22 280 "Allowed Users (pisah koma, misal Admin):" | Out-Null
+New-SmallLabel $grpSshEditor 108 22 280 "Allowed Users (pisah koma, misal Service):" | Out-Null
 $txtSshUsers = New-Object System.Windows.Forms.TextBox
 $txtSshUsers.Font = $fontNormal
 $txtSshUsers.Location = New-Object System.Drawing.Point(108, 40)
@@ -903,7 +903,7 @@ $lvUsers.Columns.Add("Keterangan", 270) | Out-Null
 $tabUsers.Controls.Add($lvUsers)
 
 $grpUserActions = New-Object System.Windows.Forms.GroupBox
-$grpUserActions.Text = "Aksi Manajemen User Lokal (Anti-Lockout Aktif: Akun Login & Admin Terakhir Dilindungi)"
+$grpUserActions.Text = "Aksi Manajemen User Kantor (Role: Service / Operator - Akun Bawaan Windows Disembunyikan)"
 $grpUserActions.Font = $fontBold
 $grpUserActions.Location = New-Object System.Drawing.Point(14, 310)
 $grpUserActions.Size = New-Object System.Drawing.Size(856, 148)
@@ -930,7 +930,7 @@ $btnUserRename.Size = New-Object System.Drawing.Size(195, 36)
 $grpUserActions.Controls.Add($btnUserRename)
 
 $btnUserRole = New-Object System.Windows.Forms.Button
-$btnUserRole.Text = "Ganti Peran (Admin/Std)"
+$btnUserRole.Text = "Ganti Role (Service/Op)"
 $btnUserRole.Font = $fontNormal
 $btnUserRole.BackColor = $colorWarning
 $btnUserRole.ForeColor = [System.Drawing.Color]::White
@@ -1074,7 +1074,7 @@ $grpResetFactory.Size = New-Object System.Drawing.Size(856, 162)
 $tabRestore.Controls.Add($grpResetFactory)
 
 $lblResetDesc = New-Object System.Windows.Forms.Label
-$lblResetDesc.Text = "Gunakan opsi ini HANYA jika folder backups\ kosong atau Anda ingin menyapu bersih seluruh kebijakan keamanan (USB, Chrome/Edge, OpenSSH, WSH, SRP, UAC, Office Macro, Defender CFA, Firewall grup WinClientHardening) ke pengaturan default standar Windows. Akun Admin & Operator TIDAK dihapus otomatis."
+$lblResetDesc.Text = "Gunakan opsi ini HANYA jika folder backups\ kosong atau Anda ingin menyapu bersih seluruh kebijakan keamanan (USB, Chrome/Edge, OpenSSH, WSH, SRP, UAC, Office Macro, Defender CFA, Firewall grup WinClientHardening) ke pengaturan default standar Windows. Akun Service & Operator TIDAK dihapus otomatis."
 $lblResetDesc.Font = $fontNormal
 $lblResetDesc.ForeColor = [System.Drawing.Color]::FromArgb(127, 29, 29)
 $lblResetDesc.Location = New-Object System.Drawing.Point(18, 28)
@@ -1199,7 +1199,7 @@ function Populate-GuiFromConfig {
     if ($null -ne $script:Config.openssh_server) {
         $sshCfg = $script:Config.openssh_server
         $txtSshPort.Text = if ($null -ne $sshCfg.port) { [string]$sshCfg.port } else { "22" }
-        $txtSshUsers.Text = if ($null -ne $sshCfg.allowed_users) { (@($sshCfg.allowed_users) -join ", ") } else { "Admin" }
+        $txtSshUsers.Text = if ($null -ne $sshCfg.allowed_users) { (@($sshCfg.allowed_users) -join ", ") } else { "Service" }
         $txtSshSources.Text = if ($null -ne $sshCfg.allowed_sources) { (@($sshCfg.allowed_sources) -join ", ") } else { "LocalSubnet" }
         $chkSshPwAuth.Checked = if ($null -ne $sshCfg.allow_password_auth) { [bool]$sshCfg.allow_password_auth } else { $true }
         $txtSshKeys.Text = if ($null -ne $sshCfg.authorized_public_keys) { (@($sshCfg.authorized_public_keys) -join "`r`n") } else { "" }
@@ -1303,8 +1303,8 @@ function Update-DashboardStatus {
         $lblStatCfa.ForeColor = [System.Drawing.Color]::DimGray
     }
 
-    # 6. Akun Kantor (Admin & Operator)
-    $admName = "Admin"
+    # 6. Akun Kantor (Service & Operator)
+    $admName = "Service"
     if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
         $admName = $script:Config.admin_account.username
     }
@@ -1323,7 +1323,7 @@ function Update-DashboardStatus {
             if ($mem.Name -match "(^|\\)$([regex]::Escape($opName))$") { $isOpAdm = $true }
         }
         if ($isOpAdm) {
-            $lblStatOperator.Text = "PERINGATAN: $opName Admin!"
+            $lblStatOperator.Text = "PERINGATAN: $opName Service!"
             $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkRed
         } elseif ($null -ne $uAdm) {
             $lblStatOperator.Text = "$admName & $opName OK"
@@ -1364,7 +1364,7 @@ function Update-DashboardStatus {
 }
 
 # ==============================================================================
-# DIALOG INPUT PASSWORD AMAN UNTUK PEMBUATAN AKUN BARU (Admin / Operator)
+# DIALOG INPUT PASSWORD AMAN UNTUK PEMBUATAN AKUN BARU (Service / Operator)
 # ==============================================================================
 function Show-AccountPasswordDialog {
     param(
@@ -1385,7 +1385,7 @@ function Show-AccountPasswordDialog {
 
     $curY = 16
     $lblIntro = New-Object System.Windows.Forms.Label
-    $lblIntro.Text = "Password TIDAK disimpan di config.json/Git demi keamanan.`r`nMasukkan password untuk akun baru di bawah ini (akun bawaan VM tidak diubah):"
+    $lblIntro.Text = "Password TIDAK disimpan di config.json/Git demi keamanan.`r`nMasukkan password untuk akun baru di bawah ini:"
     $lblIntro.Location = New-Object System.Drawing.Point(16, $curY)
     $lblIntro.Size = New-Object System.Drawing.Size(420, 36)
     $dlg.Controls.Add($lblIntro)
@@ -1394,7 +1394,7 @@ function Show-AccountPasswordDialog {
     $txtAdm1 = $null; $txtAdm2 = $null
     if ($NeedAdmin) {
         $lblA = New-Object System.Windows.Forms.Label
-        $lblA.Text = "Password '$AdminUsername' (Administrator Kantor):"
+        $lblA.Text = "Password '$AdminUsername' (Role Service / IT):"
         $lblA.Font = $fontBold
         $lblA.Location = New-Object System.Drawing.Point(16, $curY)
         $lblA.Size = New-Object System.Drawing.Size(400, 20)
@@ -1426,7 +1426,7 @@ function Show-AccountPasswordDialog {
     $txtOp1 = $null; $txtOp2 = $null
     if ($NeedOperator) {
         $lblO = New-Object System.Windows.Forms.Label
-        $lblO.Text = "Password '$OperatorUsername' (Standard User / Operator):"
+        $lblO.Text = "Password '$OperatorUsername' (Role Operator):"
         $lblO.Font = $fontBold
         $lblO.Location = New-Object System.Drawing.Point(16, $curY)
         $lblO.Size = New-Object System.Drawing.Size(400, 20)
@@ -1528,7 +1528,8 @@ function Show-AccountPasswordDialog {
 
 function Populate-UsersListView {
     $lvUsers.Items.Clear()
-    $users = Get-LocalUsersDetailed
+    # Akun bawaan sistem Windows (Administrator, Guest, DefaultAccount, WDAGUtilityAccount) disembunyikan permanen
+    $users = Get-LocalUsersDetailed -ExcludeBuiltIn
     foreach ($u in $users) {
         $it = New-Object System.Windows.Forms.ListViewItem($u.Name)
         $it.SubItems.Add($u.FullName) | Out-Null
@@ -1611,11 +1612,11 @@ function Sync-GuiFromLiveState {
         $chkSsh.Checked = $false
     }
 
-    $admName = if ($null -ne $script:Config.admin_account) { $script:Config.admin_account.username } else { "Admin" }
+    $admName = if ($null -ne $script:Config.admin_account) { $script:Config.admin_account.username } else { "Service" }
     $opName  = if ($null -ne $script:Config.operator_account) { $script:Config.operator_account.username } else { "Operator" }
     $hasAdm  = $null -ne (Get-LocalUser -Name $admName -ErrorAction SilentlyContinue)
     $hasOp   = $null -ne (Get-LocalUser -Name $opName  -ErrorAction SilentlyContinue)
-    $chkOperator.Checked = ($hasAdm -and $hasOp -and $h.MsiDisabledNonAdmin)
+    $chkOperator.Checked = ($hasAdm -and $hasOp)
 
     $cmbUsbModeMain.SelectedItem = $script:LiveState.Usb.Mode
     if ($cmbUsbModeMain.SelectedIndex -lt 0) { $cmbUsbModeMain.SelectedIndex = 0 }
@@ -1646,7 +1647,7 @@ function Get-ChangeDiffSummary {
     $lines = New-Object System.Collections.ArrayList
 
     if ($SkipModules -notcontains "operator") {
-        [void]$lines.Add("- Akun Kantor & RestrictRun: Verifikasi Admin/Operator, Strict App Whitelist, Blokir MSI/CMD/Regedit")
+        [void]$lines.Add("- Akun Kantor & RestrictRun: Verifikasi Service & Operator, Role-Based Strict App Whitelist & Blokir CMD/Regedit semua Operator")
     }
     if ($SkipModules -notcontains "uac") {
         $cur = if ($live.Hardening.UacHardened) { "Sudah Ketat" } else { "Default" }
@@ -1654,7 +1655,7 @@ function Get-ChangeDiffSummary {
     }
     if ($SkipModules -notcontains "ransomware") {
         $curW = if ($live.Hardening.WshDisabled) { "WSH Diblokir" } else { "WSH Aktif" }
-        [void]$lines.Add("- Anti-Ransomware & SRP: $curW -> Blokir WSH, SMBv1, AutoRun, LLMNR, SRP, Auto Lock")
+        [void]$lines.Add("- Anti-Ransomware & Auto Lock: $curW -> Blokir WSH, SMBv1, AutoRun, LLMNR, Auto Lock (Service bebas install .exe/.msi)")
     }
     if ($SkipModules -notcontains "office") {
         $curO = if ($live.Hardening.OfficeMacroHardened) { "Sudah Diatur" } else { "Default" }
@@ -1674,7 +1675,7 @@ function Get-ChangeDiffSummary {
         [void]$lines.Add("- Chrome & Edge Policy: $curC -> $TargetChromeMode (Mode Daftar: $ListMode)")
     }
     if ($SkipModules -notcontains "ssh") {
-        [void]$lines.Add("- OpenSSH Server: Konfigurasi / Aktifkan Remote Admin IT")
+        [void]$lines.Add("- OpenSSH Server: Konfigurasi / Aktifkan Remote Service IT")
     }
 
     if ($lines.Count -eq 0) {
@@ -1824,9 +1825,9 @@ $btnUserAdd.Add_Click({
     New-SmallLabel $dlg 16 64 370 "Nama Tampilan di Layar Login (Full Name):" | Out-Null
     $tF = New-Object System.Windows.Forms.TextBox; $tF.Location = New-Object System.Drawing.Point(16, 82); $tF.Size = New-Object System.Drawing.Size(370, 24); $dlg.Controls.Add($tF)
 
-    New-SmallLabel $dlg 16 114 370 "Peran Akun:" | Out-Null
+    New-SmallLabel $dlg 16 114 370 "Peran Akun (Role):" | Out-Null
     $cR = New-Object System.Windows.Forms.ComboBox; $cR.DropDownStyle = "DropDownList"; $cR.Location = New-Object System.Drawing.Point(16, 132); $cR.Size = New-Object System.Drawing.Size(370, 24)
-    $cR.Items.AddRange(@("Standard User", "Administrator")); $cR.SelectedIndex = 0; $dlg.Controls.Add($cR)
+    $cR.Items.AddRange(@("Operator", "Service")); $cR.SelectedIndex = 0; $dlg.Controls.Add($cR)
 
     New-SmallLabel $dlg 16 164 370 "Password (minimal 6 karakter):" | Out-Null
     $tP1 = New-Object System.Windows.Forms.TextBox; $tP1.UseSystemPasswordChar = $true; $tP1.Location = New-Object System.Drawing.Point(16, 182); $tP1.Size = New-Object System.Drawing.Size(370, 24); $dlg.Controls.Add($tP1)
@@ -1843,8 +1844,17 @@ $btnUserAdd.Add_Click({
         if ($tP1.Text -cne $tP2.Text) { [System.Windows.Forms.MessageBox]::Show("Konfirmasi password tidak cocok.", "Validasi", "OK", "Warning") | Out-Null; return }
         $sec = ConvertTo-SecureString -String $tP1.Text -AsPlainText -Force
         $tP1.Text = ""; $tP2.Text = ""
-        $r = New-ManagedLocalUser -Username $tU.Text.Trim() -Password $sec -FullName $tF.Text.Trim() -Role $cR.SelectedItem.ToString() -Callback $script:GuiLogCallback
+        $newUser = $tU.Text.Trim()
+        $newRole = $cR.SelectedItem.ToString()
+        $r = New-ManagedLocalUser -Username $newUser -Password $sec -FullName $tF.Text.Trim() -Role $newRole -Callback $script:GuiLogCallback
         if ($r.Success) {
+            if ($newRole -eq "Operator") {
+                try {
+                    Invoke-ApplyOperatorPolicyToAllOperators -Config $script:Config -OnlyUsername $newUser -Callback $script:GuiLogCallback
+                } catch {
+                    & $script:GuiLogCallback "Peringatan sinkronisasi kebijakan Operator baru '$newUser': $($_.Exception.Message)" "WARN"
+                }
+            }
             [System.Windows.Forms.MessageBox]::Show($r.Message, "Berhasil", "OK", "Information") | Out-Null
             $dlg.Close()
         } else {
@@ -1908,18 +1918,34 @@ $btnUserRole.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    $targetRole = if ($selUser.IsAdmin) { "Standard User" } else { "Administrator" }
+    $targetRole = if ($selUser.IsAdmin) { "Operator" } else { "Service" }
+    $effectNote = if ($targetRole -eq "Operator") {
+        "Pembatasan Role Operator (Strict App Whitelist / RestrictRun, blokir CMD & Regedit) akan otomatis diterapkan."
+    } else {
+        "Seluruh pembatasan Operator (RestrictRun, CMD, Regedit) akan otomatis dicabut sehingga akun bebas penuh sebagai Service."
+    }
     $ask = [System.Windows.Forms.MessageBox]::Show(
-        "Ubah peran akun '$($selUser.Name)' dari '$($selUser.Role)' menjadi '$targetRole'?",
-        "Konfirmasi Ubah Peran",
+        "Ubah peran akun '$($selUser.Name)' dari '$($selUser.Role)' menjadi '$targetRole'?`r`n`r`n$effectNote",
+        "Konfirmasi Ubah Role",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Question
     )
     if ($ask -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
     $r = Set-ManagedLocalUserRole -Username $selUser.Name -NewRole $targetRole -Callback $script:GuiLogCallback
+    if ($r.Success) {
+        try {
+            if ($targetRole -eq "Operator") {
+                Invoke-ApplyOperatorPolicyToAllOperators -Config $script:Config -OnlyUsername $selUser.Name -Callback $script:GuiLogCallback
+            } else {
+                Clear-OperatorUserHivePolicy -Username $selUser.Name -Callback $script:GuiLogCallback
+            }
+        } catch {
+            & $script:GuiLogCallback "Peringatan sinkronisasi kebijakan hive untuk '$($selUser.Name)': $($_.Exception.Message)" "WARN"
+        }
+    }
     $icon = if ($r.Success) { "Information" } else { "Warning" }
-    [System.Windows.Forms.MessageBox]::Show($r.Message, "Ubah Peran User", "OK", $icon) | Out-Null
+    [System.Windows.Forms.MessageBox]::Show($r.Message, "Ubah Role User", "OK", $icon) | Out-Null
     Populate-UsersListView
     Update-DashboardStatus
 })
@@ -1988,15 +2014,54 @@ $btnUserDelete.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    $ask = [System.Windows.Forms.MessageBox]::Show(
-        "PERINGATAN: Hapus akun lokal '$($selUser.Name)' secara permanen?`r`n(Folder profil C:\Users tidak dihapus otomatis.)",
-        "Konfirmasi Hapus User",
-        "YesNo",
-        "Warning"
-    )
-    if ($ask -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
-    $r = Remove-ManagedLocalUser -Username $selUser.Name -Callback $script:GuiLogCallback
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "Konfirmasi Hapus User: $($selUser.Name)"
+    $dlg.Size = New-Object System.Drawing.Size(440, 215)
+    $dlg.StartPosition = "CenterParent"
+    $dlg.FormBorderStyle = "FixedDialog"
+    $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.BackColor = [System.Drawing.Color]::White; $dlg.Font = $fontNormal
+
+    $lblWarn = New-Object System.Windows.Forms.Label
+    $lblWarn.Text = "PERINGATAN: Akun lokal '$($selUser.Name)' (Role: $($selUser.Role)) akan dihapus secara permanen dari Windows."
+    $lblWarn.ForeColor = [System.Drawing.Color]::FromArgb(153, 27, 27)
+    $lblWarn.Font = $fontBold
+    $lblWarn.Location = New-Object System.Drawing.Point(16, 16)
+    $lblWarn.Size = New-Object System.Drawing.Size(396, 40)
+    $dlg.Controls.Add($lblWarn)
+
+    $chkDelProf = New-Object System.Windows.Forms.CheckBox
+    $chkDelProf.Text = "Sekalian hapus folder profil C:\Users\$($selUser.Name) (bersih total)"
+    $chkDelProf.UseMnemonic = $false
+    $chkDelProf.Checked = $false
+    $chkDelProf.Location = New-Object System.Drawing.Point(16, 66)
+    $chkDelProf.Size = New-Object System.Drawing.Size(396, 24)
+    $dlg.Controls.Add($chkDelProf)
+
+    $lblNote = New-Object System.Windows.Forms.Label
+    $lblNote.Text = "Pastikan tidak ada data penting di Desktop/Documents user tersebut jika opsi hapus folder dicentang."
+    $lblNote.ForeColor = [System.Drawing.Color]::DimGray
+    $lblNote.Location = New-Object System.Drawing.Point(16, 94)
+    $lblNote.Size = New-Object System.Drawing.Size(396, 30)
+    $dlg.Controls.Add($lblNote)
+
+    $bDel = New-Object System.Windows.Forms.Button; $bDel.Text = "Hapus User"; $bDel.BackColor = $colorDanger; $bDel.ForeColor = [System.Drawing.Color]::White; $bDel.FlatStyle = "Flat"; $bDel.Location = New-Object System.Drawing.Point(210, 134); $bDel.Size = New-Object System.Drawing.Size(102, 32); $dlg.Controls.Add($bDel)
+    $bCn  = New-Object System.Windows.Forms.Button; $bCn.Text = "Batal"; $bCn.BackColor = $colorSecondary; $bCn.ForeColor = [System.Drawing.Color]::White; $bCn.FlatStyle = "Flat"; $bCn.Location = New-Object System.Drawing.Point(320, 134); $bCn.Size = New-Object System.Drawing.Size(92, 32); $dlg.Controls.Add($bCn)
+
+    $delState = @{ Confirmed = $false; RemoveProfile = $false }
+    $bDel.Add_Click({
+        $delState.Confirmed     = $true
+        $delState.RemoveProfile = [bool]$chkDelProf.Checked
+        $dlg.Close()
+    })
+    $bCn.Add_Click({ $dlg.Close() })
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+
+    if (-not $delState.Confirmed) { return }
+
+    $r = Remove-ManagedLocalUser -Username $selUser.Name -RemoveProfile:$delState.RemoveProfile -Callback $script:GuiLogCallback
     $icon = if ($r.Success) { "Information" } else { "Warning" }
     [System.Windows.Forms.MessageBox]::Show($r.Message, "Hapus User", "OK", $icon) | Out-Null
     Populate-UsersListView
@@ -2333,7 +2398,7 @@ $btnApply.Add_Click({
 $btnRollback.Add_Click({
     $isDry = $chkDryRun.Checked
     $confirm = [System.Windows.Forms.MessageBox]::Show(
-        "RESET TOTAL KE DEFAULT WINDOWS:`r`nApakah Anda yakin ingin menghapus seluruh kebijakan (USB, Chrome/Edge, OpenSSH, WSH, SRP, UAC, Office, Defender CFA, Firewall toolkit) ke default Windows?`r`n`r`nTip: Jika hanya ingin batal perubahan terakhir, gunakan 'Pulihkan ke Snapshot Terpilih'.`r`nAkun Admin & Operator TIDAK dihapus otomatis.",
+        "RESET TOTAL KE DEFAULT WINDOWS:`r`nApakah Anda yakin ingin menghapus seluruh kebijakan (USB, Chrome/Edge, OpenSSH, WSH, SRP, UAC, Office, Defender CFA, Firewall toolkit) ke default Windows?`r`n`r`nTip: Jika hanya ingin batal perubahan terakhir, gunakan 'Pulihkan ke Snapshot Terpilih'.`r`nAkun Service & Operator TIDAK dihapus otomatis.",
         "Konfirmasi Reset Total Default Windows",
         [System.Windows.Forms.MessageBoxButtons]::YesNo,
         [System.Windows.Forms.MessageBoxIcon]::Warning
@@ -2437,26 +2502,14 @@ $btnApplyWhitelistNow.Add_Click({
                 return
             }
         }
-        # 1. Perbarui Strict App Whitelist (RestrictRun) di profil Operator
-        $opCfg = $script:Config.operator_account
-        if ($null -ne $opCfg -and $opCfg.username -ne "") {
-            $allowedExes = Get-OperatorAllowedExeNames -Config $script:Config
-            $doCmd = ($opCfg.block_cmd_for_operator -eq $true)
-            $doReg = ($opCfg.block_regedit_for_operator -eq $true)
-            $doExt = ($opCfg.show_file_extensions_for_operator -eq $true)
-            $doRes = ($opCfg.strict_app_whitelist_for_operator -eq $true)
-            if ($isDry) {
-                & $script:GuiLogCallback "[SIMULASI] Sinkronkan RestrictRun Operator ($($allowedExes.Count) .exe diizinkan)" "SIMULASI"
-            } else {
-                Invoke-OperatorUserHivePolicy -Username $opCfg.username -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -StrictAppWhitelist:$doRes -AllowedExeNames $allowedExes -Callback $script:GuiLogCallback
-            }
-        }
+        # 1. Perbarui Strict App Whitelist (RestrictRun) di SELURUH akun ber-Role Operator
+        Invoke-ApplyOperatorPolicyToAllOperators -Config $script:Config -DryRun:$isDry -Callback $script:GuiLogCallback
         # 2. Perbarui Defender CFA Whitelist & Windows Firewall
         Invoke-DefenderAndWhitelistHardening -Config $script:Config -SysInfo $script:SysInfo -DryRun:$isDry -Callback $script:GuiLogCallback
         Invoke-FirewallHardening -Config $script:Config -DryRun:$isDry -Callback $script:GuiLogCallback
         Refresh-SnapshotsDropdown
         Update-DashboardStatus
-        [System.Windows.Forms.MessageBox]::Show("Whitelist Aplikasi berhasil diterapkan ke Operator (RestrictRun), Defender CFA, dan Firewall!", "Whitelist Aktif", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Whitelist Aplikasi berhasil diterapkan ke seluruh akun Role Operator (RestrictRun), Defender CFA, dan Firewall!", "Whitelist Aktif", "OK", "Information") | Out-Null
     } finally {
         Set-ButtonsEnabled $true
     }
@@ -2484,7 +2537,7 @@ function Sync-NetTabToConfig {
         $sshPortNum = $parsedPort
     }
     $sshUsers = @($txtSshUsers.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-    if ($sshUsers.Count -eq 0) { $sshUsers = @("Admin") }
+    if ($sshUsers.Count -eq 0) { $sshUsers = @("Service") }
 
     $sshSources = @($txtSshSources.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
     if ($sshSources.Count -eq 0) { $sshSources = @("LocalSubnet") }
@@ -2570,7 +2623,7 @@ $btnApplyFwSsh.Add_Click({
             }
         }
         Invoke-FirewallHardening -Config $script:Config -DryRun:$isDry -Callback $script:GuiLogCallback
-        $fallbackAdm = "Admin"
+        $fallbackAdm = "Service"
         if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
             $fallbackAdm = $script:Config.admin_account.username
         }
@@ -2652,6 +2705,6 @@ $btnRevertChrome.Add_Click({
 Populate-GuiFromConfig
 Sync-GuiFromLiveState
 Update-DashboardStatus
-& $script:GuiLogCallback "Toolkit v2.1.0 siap. Mode Strict App Whitelist (Operator), Strict Browser Whitelist-Only, & Kontrol USB Checkbox aktif." "INFO"
+& $script:GuiLogCallback "Toolkit v2.2.0 siap. Role Service & Operator aktif, akun bawaan Windows disembunyikan, Service bebas install .exe/.msi." "INFO"
 
 [void]$form.ShowDialog()

@@ -429,9 +429,9 @@ function Invoke-HardeningRollback {
         }
     }
 
-    # 10. Catatan Akun Kantor (aman terhadap data user)
-    Write-RollbackLog "10. Penanganan Akun Kantor (Admin & Operator)" "SECTION" $Callback
-    $admName = "Admin"
+    # 10. Catatan Akun Kantor (aman terhadap data user) & Bersihkan Kebijakan Semua Akun Operator
+    Write-RollbackLog "10. Penanganan Akun Kantor (Service & Operator)" "SECTION" $Callback
+    $admName = "Service"
     if ($null -ne $config -and $null -ne $config.admin_account -and $null -ne $config.admin_account.username) {
         $admName = $config.admin_account.username
     }
@@ -440,13 +440,18 @@ function Invoke-HardeningRollback {
         $opName = $config.operator_account.username
     }
 
-    Write-RollbackLog "Akun Administrator kantor '$admName' dan akun bawaan VM TIDAK dihapus otomatis demi keamanan akses." "INFO" $Callback
+    Write-RollbackLog "Akun Service IT ('$admName') dan akun bawaan VM TIDAK dihapus otomatis demi keamanan akses." "INFO" $Callback
 
-    # Kembalikan pembatasan CMD & Regedit di hive profil Operator (jika ada)
-    $opObj = Get-LocalUser -Name $opName -ErrorAction SilentlyContinue
-    if ($null -ne $opObj) {
+    # Bersihkan pembatasan CMD, Regedit & RestrictRun di seluruh akun non-built-in lokal (termasuk Operator)
+    $allNonBuiltIn = @(Get-LocalUser -ErrorAction SilentlyContinue | Where-Object {
+        $sidS = if ($null -ne $_.SID) { $_.SID.Value } else { "" }
+        -not ($sidS -match "-(500|501|503|504)$" -or $_.Name -in @("Administrator", "Guest", "DefaultAccount", "WDAGUtilityAccount"))
+    })
+
+    foreach ($opObj in $allNonBuiltIn) {
+        $uName = $opObj.Name
         if ($DryRun) {
-            Write-RollbackLog "[SIMULASI] Hapus DisableCMD, DisableRegistryTools, dan RestrictRun (Strict App Whitelist) dari hive profil '$opName'." "SIMULASI" $Callback
+            Write-RollbackLog "[SIMULASI] Hapus DisableCMD, DisableRegistryTools, dan RestrictRun dari hive profil '$uName'." "SIMULASI" $Callback
         } else {
             $opSid        = $opObj.SID.Value
             $loadedPath   = "Registry::HKEY_USERS\$opSid"
@@ -479,10 +484,10 @@ function Invoke-HardeningRollback {
                     if (Test-Path $regPol) { Remove-ItemProperty -Path $regPol -Name "DisableRegistryTools" -ErrorAction SilentlyContinue }
                     if (Test-Path $expPol) { Remove-ItemProperty -Path $expPol -Name "RestrictRun" -ErrorAction SilentlyContinue }
                     if (Test-Path $resSub) { Remove-Item -Path $resSub -Recurse -Force -ErrorAction SilentlyContinue }
-                    Write-RollbackLog "Pembatasan CMD, Regedit, dan RestrictRun (Strict App Whitelist) pada profil '$opName' berhasil dihapus." "OK" $Callback
+                    Write-RollbackLog "Pembatasan CMD, Regedit, dan RestrictRun pada profil '$uName' dibersihkan." "OK" $Callback
                 }
             } catch {
-                Write-RollbackLog "Peringatan saat rollback hive profil '$opName': $($_.Exception.Message)" "WARN" $Callback
+                Write-RollbackLog "Peringatan saat rollback hive profil '$uName': $($_.Exception.Message)" "WARN" $Callback
             } finally {
                 if ($mountedTemp) {
                     [GC]::Collect()

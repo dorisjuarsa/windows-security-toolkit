@@ -768,40 +768,169 @@ function Invoke-OperatorAccountHardening {
         }
     }
 
-    # 3. Cegah privilege escalation via Windows Installer (AlwaysInstallElevated = 0 & DisableMSI = 1)
-    if ($opCfg.disable_msi_for_non_admins -eq $true) {
-        $msiHklm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer"
-        $msiHkcu = "HKCU:\SOFTWARE\Policies\Microsoft\Windows\Installer"
+    # 3. Cegah privilege escalation via Windows Installer (AlwaysInstallElevated = 0)
+    #    Catatan v2.2.0: DisableMSI=1 dinonaktifkan secara default agar akun Service (Split-Token UAC)
+    #    bebas menginstal file .msi dengan klik 2x. Akun Operator tetap terkunci oleh UAC + RestrictRun.
+    $msiHklm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer"
+    $msiHkcu = "HKCU:\SOFTWARE\Policies\Microsoft\Windows\Installer"
 
-        if ($DryRun) {
-            Write-HardeningLog "[SIMULASI] Set $msiHklm\AlwaysInstallElevated = 0 dan DisableMSI = 1 (blokir MSI non-admin)" "SIMULASI" $Callback
-        } else {
-            if (-not (Test-Path $msiHklm)) { New-Item -Path $msiHklm -Force | Out-Null }
-            if (-not (Test-Path $msiHkcu)) { New-Item -Path $msiHkcu -Force | Out-Null }
+    if ($DryRun) {
+        $msiMsg = if ($opCfg.disable_msi_for_non_admins -eq $true) { "DisableMSI = 1" } else { "Hapus DisableMSI (Service bebas install .msi)" }
+        Write-HardeningLog "[SIMULASI] Set AlwaysInstallElevated = 0 & $msiMsg" "SIMULASI" $Callback
+    } else {
+        if (-not (Test-Path $msiHklm)) { New-Item -Path $msiHklm -Force | Out-Null }
+        if (-not (Test-Path $msiHkcu)) { New-Item -Path $msiHkcu -Force | Out-Null }
 
-            Set-ItemProperty -Path $msiHklm -Name "AlwaysInstallElevated" -Value 0 -Type DWord -Force
-            Set-ItemProperty -Path $msiHkcu -Name "AlwaysInstallElevated" -Value 0 -Type DWord -Force
-            # DisableMSI = 1 -> Blokir instalasi MSI yang tidak dikelola untuk user non-admin (Admin tetap bisa install)
+        Set-ItemProperty -Path $msiHklm -Name "AlwaysInstallElevated" -Value 0 -Type DWord -Force
+        Set-ItemProperty -Path $msiHkcu -Name "AlwaysInstallElevated" -Value 0 -Type DWord -Force
+
+        if ($opCfg.disable_msi_for_non_admins -eq $true) {
             Set-ItemProperty -Path $msiHklm -Name "DisableMSI" -Value 1 -Type DWord -Force
-            Write-HardeningLog "Kebijakan Windows Installer diterapkan (AlwaysInstallElevated=0, DisableMSI=1 untuk non-admin)." "OK" $Callback
+            Write-HardeningLog "Kebijakan Windows Installer diterapkan (AlwaysInstallElevated=0, DisableMSI=1)." "OK" $Callback
+        } else {
+            Remove-ItemProperty -Path $msiHklm -Name "DisableMSI" -ErrorAction SilentlyContinue
+            Write-HardeningLog "Kebijakan Windows Installer diterapkan (AlwaysInstallElevated=0, DisableMSI dibersihkan agar akun Service bebas install .msi)." "OK" $Callback
         }
     }
 
-    # 4. Kebijakan khusus profil akun Operator (Blokir CMD, Blokir Regedit, Tampilkan Ekstensi, Strict App Whitelist / RestrictRun)
-    #    Hanya diterapkan pada hive Registry milik Operator (Admin & Admin VM tetap bebas 100%!)
-    $doCmd        = ($opCfg.block_cmd_for_operator -eq $true)
-    $doReg        = ($opCfg.block_regedit_for_operator -eq $true)
-    $doExt        = ($opCfg.show_file_extensions_for_operator -eq $true)
-    $doRestrict   = ($opCfg.strict_app_whitelist_for_operator -eq $true)
-    $allowedExes  = Get-OperatorAllowedExeNames -Config $Config
+    # 4. Kebijakan Berbasis Role Operator (Blokir CMD, Blokir Regedit, Ekstensi File, Strict App Whitelist / RestrictRun)
+    #    Diterapkan ke SELURUH akun lokal non-built-in ber-Role Operator (akun Service tetap bebas 100%!)
+    Invoke-ApplyOperatorPolicyToAllOperators -Config $Config -DryRun:$DryRun -Callback $Callback
+}
 
-    if (($doCmd -or $doReg -or $doExt -or $doRestrict) -and $targetUser -ne "") {
-        if ($env:USERNAME -ieq $targetUser) {
-            Write-HardeningLog "Keamanan: Anda sedang login sebagai '$targetUser'. Pembatasan profil Operator dilewati agar tidak memblokir sesi aktif." "WARN" $Callback
-        } elseif ($DryRun) {
-            Write-HardeningLog "[SIMULASI] Terapkan kebijakan khusus hive profil '$targetUser': DisableCMD=$doCmd, DisableRegistryTools=$doReg, HideFileExt=0 ($doExt), StrictAppWhitelist(RestrictRun)=$doRestrict ($($allowedExes.Count) .exe diizinkan)." "SIMULASI" $Callback
+# ==============================================================================
+# FUNGSI ROLE-BASED: TERAPKAN KEBIJAKAN KE SEMUA AKUN BER-ROLE OPERATOR
+# ==============================================================================
+function Get-AllOperatorRoleUsernames {
+    param([PSObject]$Config)
+
+    $adminGroup   = Get-LocalGroupNameBySid -SidString "S-1-5-32-544"
+    $adminMembers = @()
+    try {
+        $adminMembers = @(Get-LocalGroupMember -Group $adminGroup -ErrorAction Stop | ForEach-Object { $_.Name })
+    } catch {}
+
+    $targets = @()
+    $applyAll = $true
+    if ($null -ne $Config.operator_account -and $null -ne $Config.operator_account.apply_policy_to_all_operators) {
+        $applyAll = [bool]$Config.operator_account.apply_policy_to_all_operators
+    }
+
+    if ($applyAll) {
+        $allUsers = Get-LocalUser -ErrorAction SilentlyContinue
+        foreach ($u in $allUsers) {
+            $sidStr = if ($null -ne $u.SID) { $u.SID.Value } else { "" }
+            $isBuiltIn = ($sidStr -match "-(500|501|503|504)$" -or $u.Name -in @("Administrator", "Guest", "DefaultAccount", "WDAGUtilityAccount"))
+            if ($isBuiltIn) { continue }
+
+            $isAdm = $false
+            foreach ($am in $adminMembers) {
+                if ($am -match "(^|\\)$([regex]::Escape($u.Name))$") { $isAdm = $true; break }
+            }
+            if (-not $isAdm) {
+                $targets += $u.Name
+            }
+        }
+    } elseif ($null -ne $Config.operator_account -and $Config.operator_account.username -ne "") {
+        $targets += $Config.operator_account.username
+    }
+
+    return $targets
+}
+
+function Invoke-ApplyOperatorPolicyToAllOperators {
+    param(
+        [PSObject]$Config,
+        [string]$OnlyUsername = "",
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    $opCfg = $Config.operator_account
+    if ($null -eq $opCfg) { return }
+
+    $doCmd       = ($opCfg.block_cmd_for_operator -eq $true)
+    $doReg       = ($opCfg.block_regedit_for_operator -eq $true)
+    $doExt       = ($opCfg.show_file_extensions_for_operator -eq $true)
+    $doRestrict  = ($opCfg.strict_app_whitelist_for_operator -eq $true)
+    $allowedExes = Get-OperatorAllowedExeNames -Config $Config
+
+    if (-not ($doCmd -or $doReg -or $doExt -or $doRestrict)) { return }
+
+    $targetUsers = if ($OnlyUsername -ne "") { @($OnlyUsername) } else { Get-AllOperatorRoleUsernames -Config $Config }
+    if ($targetUsers.Count -eq 0) {
+        Write-HardeningLog "Belum ada akun ber-Role Operator di sistem. Kebijakan profil Operator dilewati." "INFO" $Callback
+        return
+    }
+
+    foreach ($uName in $targetUsers) {
+        if ($env:USERNAME -ieq $uName) {
+            Write-HardeningLog "Keamanan: Anda sedang login sebagai '$uName'. Pembatasan profil dilewati agar tidak memblokir sesi aktif." "WARN" $Callback
+            continue
+        }
+        if ($DryRun) {
+            Write-HardeningLog "[SIMULASI] Terapkan kebijakan Role Operator pada '$uName': DisableCMD=$doCmd, DisableRegistryTools=$doReg, HideFileExt=0 ($doExt), RestrictRun=$doRestrict ($($allowedExes.Count) .exe)." "SIMULASI" $Callback
         } else {
-            Invoke-OperatorUserHivePolicy -Username $targetUser -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -StrictAppWhitelist:$doRestrict -AllowedExeNames $allowedExes -Callback $Callback
+            Invoke-OperatorUserHivePolicy -Username $uName -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -StrictAppWhitelist:$doRestrict -AllowedExeNames $allowedExes -Callback $Callback
+        }
+    }
+}
+
+# ==============================================================================
+# FUNGSI LEPAS PEMBATASAN OPERATOR DARI HIVE PROFIL (SAAT NAIK ROLE KE SERVICE)
+# ==============================================================================
+function Clear-OperatorUserHivePolicy {
+    param(
+        [Parameter(Mandatory = $true)][string]$Username,
+        [scriptblock]$Callback = $null
+    )
+
+    $uObj = Get-LocalUser -Name $Username -ErrorAction SilentlyContinue
+    if ($null -eq $uObj) { return }
+
+    $sidStr       = $uObj.SID.Value
+    $loadedPath   = "Registry::HKEY_USERS\$sidStr"
+    $tempMountKey = "HKU\WCH_ClrOp"
+    $mountedTemp  = $false
+    $hiveRoot     = ""
+
+    try {
+        if (Test-Path $loadedPath) {
+            $hiveRoot = $loadedPath
+        } else {
+            $profKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sidStr"
+            if (Test-Path $profKey) {
+                $pDir = (Get-ItemProperty -Path $profKey -Name "ProfileImagePath" -ErrorAction SilentlyContinue).ProfileImagePath
+                $ntu  = if ($null -ne $pDir -and $pDir -ne "") { Join-Path $pDir "NTUSER.DAT" } else { "" }
+                if ($ntu -ne "" -and (Test-Path $ntu)) {
+                    $lp = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, "`"$ntu`"") -Wait -PassThru -WindowStyle Hidden
+                    if ($lp.ExitCode -eq 0) {
+                        $mountedTemp = $true
+                        $hiveRoot = "Registry::HKEY_USERS\WCH_ClrOp"
+                    }
+                }
+            }
+        }
+
+        if ($hiveRoot -ne "") {
+            $cmdPol = Join-Path $hiveRoot "Software\Policies\Microsoft\Windows\System"
+            $regPol = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Policies\System"
+            $expPol = Join-Path $hiveRoot "Software\Microsoft\Windows\CurrentVersion\Policies\Explorer"
+            $resSub = Join-Path $expPol "RestrictRun"
+            if (Test-Path $cmdPol) { Remove-ItemProperty -Path $cmdPol -Name "DisableCMD" -ErrorAction SilentlyContinue }
+            if (Test-Path $regPol) { Remove-ItemProperty -Path $regPol -Name "DisableRegistryTools" -ErrorAction SilentlyContinue }
+            if (Test-Path $expPol) { Remove-ItemProperty -Path $expPol -Name "RestrictRun" -ErrorAction SilentlyContinue }
+            if (Test-Path $resSub) { Remove-Item -Path $resSub -Recurse -Force -ErrorAction SilentlyContinue }
+            Write-HardeningLog "Pembatasan Operator (CMD, Regedit, RestrictRun) dilepas dari profil '$Username' (kini bebas penuh sebagai Service)." "OK" $Callback
+        }
+    } catch {
+        Write-HardeningLog "Peringatan saat melepas kebijakan Operator pada '$Username': $($_.Exception.Message)" "WARN" $Callback
+    } finally {
+        if ($mountedTemp) {
+            [GC]::Collect()
+            [GC]::WaitForPendingFinalizers()
+            Start-Sleep -Milliseconds 300
+            Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -WindowStyle Hidden | Out-Null
         }
     }
 }
@@ -1143,12 +1272,12 @@ function Invoke-RansomwareAndScriptHardening {
         }
     }
 
-    # 7. Software Restriction Policies (SRP): Blokir eksekusi .exe/.bat/.cmd/.ps1/.msi dari Downloads/Desktop/AppData/Temp
-    #    KHUSUS untuk pengguna non-Admin (PolicyScope = 1), sambil tetap menjaga shortcut .lnk tetap bekerja normal!
-    if ($rs.block_user_folder_exe_srp -eq $true) {
-        $srpRoot  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers"
-        $srpPaths = Join-Path $srpRoot "0\Paths"
+    # 7. Software Restriction Policies (SRP): Opsional (Default v2.2.0 = false agar akun Service Split-Token UAC
+    #    bebas menginstal .exe dari Downloads/Desktop/Temp; jika false, bersihkan sisa SRP lama secara otomatis!)
+    $srpRoot  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers"
+    $srpPaths = Join-Path $srpRoot "0\Paths"
 
+    if ($rs.block_user_folder_exe_srp -eq $true) {
         $blockedFolders = @(
             @{ Guid = "{b1000001-0000-4000-8000-000000000001}"; Path = "%USERPROFILE%\Downloads\*";      Desc = "WCH: Blokir eksekusi di Downloads" },
             @{ Guid = "{b1000001-0000-4000-8000-000000000002}"; Path = "%USERPROFILE%\Downloads\*\*";    Desc = "WCH: Blokir eksekusi di subfolder Downloads" },
@@ -1161,20 +1290,17 @@ function Invoke-RansomwareAndScriptHardening {
         )
 
         if ($DryRun) {
-            Write-HardeningLog "[SIMULASI] Terapkan SRP (PolicyScope=1 khusus non-Admin): blokir .exe/.msi/.bat/.cmd/.ps1 di Downloads, Desktop, AppData, Temp (shortcut .lnk & C:\Program Files tetap normal)." "SIMULASI" $Callback
+            Write-HardeningLog "[SIMULASI] Terapkan SRP (PolicyScope=1): blokir .exe di Downloads, Desktop, AppData, Temp." "SIMULASI" $Callback
         } else {
             try {
                 if (-not (Test-Path $srpRoot))  { New-Item -Path $srpRoot  -Force | Out-Null }
                 if (-not (Test-Path $srpPaths)) { New-Item -Path $srpPaths -Force | Out-Null }
 
-                # DefaultLevel = 262144 (Unrestricted) agar Program Files & Windows tetap berjalan normal
-                # PolicyScope  = 1 -> HANYA berlaku untuk non-Administrator (Admin tetap bebas!)
                 Set-ItemProperty -Path $srpRoot -Name "DefaultLevel"        -Value 262144 -Type DWord -Force
                 Set-ItemProperty -Path $srpRoot -Name "PolicyScope"         -Value 1      -Type DWord -Force
                 Set-ItemProperty -Path $srpRoot -Name "TransparentEnabled"  -Value 1      -Type DWord -Force
                 Set-ItemProperty -Path $srpRoot -Name "AuthenticodeEnabled" -Value 0      -Type DWord -Force
 
-                # Sengaja TIDAK memasukkan 'LNK' dan 'URL' agar shortcut Desktop & Start Menu tetap berjalan normal
                 $execTypes = @(
                     "ADE","ADP","BAS","BAT","CHM","CMD","COM","CPL","CRT","EXE","HLP","HTA",
                     "INF","INS","ISP","JS","JSE","MDB","MDE","MSC","MSI","MSP","MST","OCX",
@@ -1189,9 +1315,18 @@ function Invoke-RansomwareAndScriptHardening {
                     Set-ItemProperty -Path $ruleKey -Name "SaferFlags"  -Value 0        -Type DWord -Force
                     Set-ItemProperty -Path $ruleKey -Name "Description" -Value $bf.Desc -Type String -Force
                 }
-                Write-HardeningLog "Blokir eksekusi .exe/skrip di Downloads, Desktop, AppData & Temp (SRP Non-Admin) berhasil diterapkan (shortcut .lnk & aplikasi Program Files tetap normal)." "OK" $Callback
+                Write-HardeningLog "Blokir eksekusi .exe/skrip di Downloads, Desktop, AppData & Temp (SRP) diterapkan." "OK" $Callback
             } catch {
                 Write-HardeningLog "Gagal menerapkan SRP folder user: $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+    } else {
+        if (Test-Path $srpRoot) {
+            if ($DryRun) {
+                Write-HardeningLog "[SIMULASI] Bersihkan SRP global ($srpRoot) agar akun Service bebas install .exe dari Downloads/Desktop/Temp." "SIMULASI" $Callback
+            } else {
+                Remove-Item -Path $srpRoot -Recurse -Force -ErrorAction SilentlyContinue
+                Write-HardeningLog "SRP global HKLM dibersihkan agar akun Service (Split-Token UAC) bebas install .exe dari folder mana pun (Operator tetap dikunci RestrictRun)." "OK" $Callback
             }
         }
     }
@@ -1718,9 +1853,9 @@ function Invoke-HardeningAll {
     # 6. Modul OpenSSH Server (Remote Admin IT - memanggil fungsi dari ssh_control.ps1)
     # Dijalankan SETELAH Invoke-FirewallHardening agar aturan Firewall SSH tidak ikut terhapus saat reset grup Firewall.
     if ($mods.enable_openssh_server -eq $true -and ($SkipModules -notcontains "ssh")) {
-        Write-HardeningLog "Modul: OpenSSH Server (Remote Admin IT)" "SECTION" $Callback
+        Write-HardeningLog "Modul: OpenSSH Server (Remote Service IT)" "SECTION" $Callback
         if ($null -ne $config.openssh_server) {
-            $fallbackAdm = "Admin"
+            $fallbackAdm = "Service"
             if ($null -ne $config.admin_account -and $null -ne $config.admin_account.username) {
                 $fallbackAdm = $config.admin_account.username
             }

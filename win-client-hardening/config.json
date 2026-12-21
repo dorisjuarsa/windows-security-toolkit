@@ -1,8 +1,8 @@
 {
-  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.1.0 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
+  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.2.0 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
   "metadata": {
     "toolkit_name": "Windows Client Security Hardening Toolkit",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "target_environment": "Kantor Client Windows 10/11 (Pro & Home) - Bukan Server"
   },
   "general": {
@@ -27,22 +27,23 @@
   },
   "admin_account": {
     "ensure_admin_user_exists": true,
-    "username": "Admin",
-    "full_name": "Administrator",
-    "description": "Akun Administrator khusus tim IT / teknisi",
+    "username": "Service",
+    "full_name": "Service IT",
+    "description": "Akun Service IT (Administrator penuh)",
     "password_never_expires": true,
     "user_cannot_change_password": false,
-    "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. Toolkit meminta input password secara interaktif (SecureString) saat akun belum ada."
+    "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. SOP Install Baru: buat langsung akun 'Service' saat instalasi Windows. Jika belum ada, toolkit meminta password interaktif (SecureString)."
   },
   "operator_account": {
     "ensure_operator_user_exists": true,
     "username": "Operator",
     "full_name": "Operator",
-    "description": "Akun standar operator harian (non-admin)",
+    "description": "Akun kerja standar harian (Role Operator)",
     "password_never_expires": true,
     "user_cannot_change_password": false,
     "enforce_standard_user_only": true,
-    "disable_msi_for_non_admins": true,
+    "apply_policy_to_all_operators": true,
+    "disable_msi_for_non_admins": false,
     "block_cmd_for_operator": true,
     "block_regedit_for_operator": true,
     "show_file_extensions_for_operator": true,
@@ -81,7 +82,7 @@
       "PhotosApp.exe",
       "Microsoft.Photos.exe"
     ],
-    "_keterangan_restrict_run": "Jika strict_app_whitelist_for_operator=true, akun Operator HANYA boleh membuka aplikasi bawaan Windows di atas + seluruh .exe yang ada di whitelisted_apps. Aplikasi di luar daftar (misal notepad++.exe, game) otomatis ditolak. Akun Admin tetap bebas 100%.",
+    "_keterangan_role_policy": "Semua akun lokal ber-Role Operator (bukan Service) otomatis terkena RestrictRun, blokir CMD/Regedit, & tampilkan ekstensi. disable_msi_for_non_admins=false agar akun Service (Split-Token UAC) bebas install .msi, sementara Operator tetap terkunci oleh UAC + RestrictRun + AlwaysInstallElevated=0.",
     "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. Toolkit meminta input password secara interaktif (SecureString) saat akun belum ada."
   },
   "uac_settings": {
@@ -97,7 +98,8 @@
     "disable_llmnr": true,
     "show_file_extensions": true,
     "powershell_execution_policy": "RemoteSigned",
-    "block_user_folder_exe_srp": true,
+    "block_user_folder_exe_srp": false,
+    "_keterangan_srp": "Default false agar akun Service (Split-Token UAC) bebas install .exe dari Downloads/Desktop/Temp tanpa harus mengaktifkan built-in Administrator. Akun Operator tetap 100% diblokir membuka aplikasi luar Whitelist oleh RestrictRun + UAC + WSH + Defender CFA.",
     "screen_lock_timeout_seconds": 600,
     "lock_toolkit_folder_acl": true,
     "defender_pua_protection": true,
@@ -136,7 +138,7 @@
     "default_shell_powershell": true,
     "allow_password_auth": true,
     "allowed_users": [
-      "Admin"
+      "Service"
     ],
     "allowed_sources": [
       "LocalSubnet"

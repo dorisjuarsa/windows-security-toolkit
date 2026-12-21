@@ -405,7 +405,7 @@ function Get-LiveSystemState {
                 Enabled       = [bool]$u.Enabled
                 Description   = if ($null -ne $u.Description) { $u.Description } else { "" }
                 IsAdmin       = $isAdm
-                Role          = if ($isAdm) { "Administrator" } else { "Standard User" }
+                Role          = if ($isAdm) { "Service" } else { "Operator" }
                 IsCurrentUser = ($u.Name -ieq $env:USERNAME)
                 IsBuiltIn     = $isBuiltIn
                 SID           = $sidStr
