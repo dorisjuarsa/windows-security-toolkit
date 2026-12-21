@@ -10,7 +10,7 @@ Paket skrip *baseline security hardening* 100% **Windows PowerShell 5.1** yang m
    - Pada versi sebelumnya, kebijakan `DisableMSI = 1` dan global HKLM SRP (*Software Restriction Policy*) ikut memblokir akun Admin lokal non-built-in (efek *Split-Token UAC* Windows) ketika menginstal aplikasi dari `Downloads`/`Desktop`/`Temp`.
    - Mulai v2.2.0, `disable_msi_for_non_admins` dan `block_user_folder_exe_srp` otomatis dinonaktifkan & dibersihkan (sementara `AlwaysInstallElevated = 0` tetap aktif). Hasilnya: akun **`Service`** bebas menginstal `.exe` & `.msi` dari mana saja **tanpa perlu mengaktifkan built-in `Administrator`**, sementara seluruh akun **`Operator`** tetap terkunci ketat oleh `RestrictRun` + UAC + blokir CMD/Regedit + blokir WSH.
 2. **Standarisasi Istilah Role: `Service` vs `Operator`:**
-   - Mengganti istilah `Administrator` / `Admin` di seluruh UI & konfigurasi menjadi **`Service`** (akun default: `Service` / tampilan `Service IT`) agar tidak tertukar dengan staf *"Admin Gudang / Admin Keuangan"* di lingkungan kantor Indonesia.
+   - Mengganti istilah `Administrator` / `Admin` di seluruh UI & konfigurasi menjadi **`Service`** (akun default: `Service` / nama tampilan `Service`) agar tidak tertukar dengan staf *"Admin Gudang / Admin Keuangan"* di lingkungan kantor Indonesia.
    - Hanya ada 2 peran yang bersih dan jelas:
      - **`Service`** (grup Windows `Administrators`) — khusus Tim IT, bebas install & kelola sistem.
      - **`Operator`** (grup Windows `Users`) — khusus karyawan harian, tunduk pada *Strict App Whitelist*, *Strict Browser Whitelist-Only*, blokir CMD & Regedit.
