@@ -93,6 +93,7 @@ $fontTitle      = New-Object System.Drawing.Font("Segoe UI", 13, [System.Drawing
 $fontSubTitle   = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Regular)
 $fontBold       = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
 $fontNormal     = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Regular)
+$fontItalic     = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Italic)
 $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.FontStyle]::Regular)
 
 # ==============================================================================
@@ -248,7 +249,7 @@ $tabs.TabPages.Add($tabLogs)
 # TAB 1: HARDENING UTAMA
 # ==============================================================================
 $grpModules = New-Object System.Windows.Forms.GroupBox
-$grpModules.Text = "Modul Keamanan (Otomatis Sinkron dengan Kondisi PC Saat Ini / Template Kantor)"
+$grpModules.Text = "Modul Keamanan (Centang = Diterapkan saat Klik 'Terapkan Perubahan' | Tag [...] = Status PC Saat Ini)"
 $grpModules.Font = $fontBold
 $grpModules.Location = New-Object System.Drawing.Point(14, 14)
 $grpModules.Size = New-Object System.Drawing.Size(856, 318)
@@ -262,25 +263,22 @@ function New-ModuleCheckbox {
     $cb.Font = $fontNormal
     $cb.Checked = $Checked
     $cb.Location = New-Object System.Drawing.Point($X, $Y)
-    $cb.Size = New-Object System.Drawing.Size(540, 24)
+    $cb.Size = New-Object System.Drawing.Size(810, 24)
     $grpModules.Controls.Add($cb)
     return $cb
 }
 
 $m = $script:Config.modules
 $chkOperator   = New-ModuleCheckbox -X 18 -Y 28  -Text "1. Akun Kantor (Service & Operator + Role-Based RestrictRun, Blokir CMD/Regedit)" -Checked ([bool]$m.enable_operator_account_hardening)
-$chkOperator.Size = New-Object System.Drawing.Size(780, 24)
 $chkUac        = New-ModuleCheckbox -X 18 -Y 58  -Text "2. Hardening UAC (Wajib password Service di Secure Desktop)" -Checked ([bool]$m.enable_uac_hardening)
 $chkRansomware = New-ModuleCheckbox -X 18 -Y 88  -Text "3. Anti-Ransomware (Blokir WSH, SMBv1, AutoRun, LLMNR), Auto Screen Lock & Kunci ACL" -Checked ([bool]$m.enable_ransomware_script_protection)
-$chkRansomware.Size = New-Object System.Drawing.Size(780, 24)
 $chkOffice     = New-ModuleCheckbox -X 18 -Y 118 -Text "4. Keamanan Macro & Protected View Microsoft Office 2021" -Checked ([bool]$m.enable_office_macro_hardening)
 $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA + Whitelist (Accurate, Office 2021, AnyDesk)" -Checked ([bool]$m.enable_defender_cfa)
 $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blokir SMB 445 Inbound, Izinkan Accurate 3050 & AnyDesk 7070)" -Checked ([bool]$m.enable_firewall_hardening)
-$chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & Transfer File HP/MTP (Mouse/Keyboard Aman):" -Checked ([bool]$m.enable_usb_control)
+$chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & HP/MTP (Mouse/Keyboard Aman) -> Target:" -Checked ([bool]$m.enable_usb_control)
+$chkUsb.Size   = New-Object System.Drawing.Size(540, 24)
 $chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Chrome & Edge (Strict Whitelist-Only: blokir '*' diluar Allowlist)" -Checked ([bool]$m.enable_chrome_policy)
-$chkChrome.Size = New-Object System.Drawing.Size(780, 24)
 $chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Service IT via SSH - Hanya Service & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
-$chkSsh.Size   = New-Object System.Drawing.Size(780, 24)
 
 $cmbUsbModeMain = New-Object System.Windows.Forms.ComboBox
 $cmbUsbModeMain.DropDownStyle = "DropDownList"
@@ -379,7 +377,7 @@ $btnOpenLogs.Size = New-Object System.Drawing.Size(62, 40)
 $tabMain.Controls.Add($btnOpenLogs)
 
 $lblNoteMain = New-Object System.Windows.Forms.Label
-$lblNoteMain.Text = "Safety v2.0: Backup lengkap (Registry .reg + Firewall .wfw + State) wajib tersimpan di folder backups\ sebelum perubahan ditulis."
+$lblNoteMain.Text = "Safety v2.2: Backup lengkap (Registry .reg + Firewall .wfw + State) wajib tersimpan di folder backups\ sebelum perubahan ditulis."
 $lblNoteMain.ForeColor = [System.Drawing.Color]::DimGray
 $lblNoteMain.Location = New-Object System.Drawing.Point(18, 424)
 $lblNoteMain.Size = New-Object System.Drawing.Size(850, 22)
@@ -1530,7 +1528,10 @@ function Populate-UsersListView {
     $lvUsers.Items.Clear()
     # Akun bawaan sistem Windows (Administrator, Guest, DefaultAccount, WDAGUtilityAccount) disembunyikan permanen
     $users = Get-LocalUsersDetailed -ExcludeBuiltIn
+    $existingNames = @{}
     foreach ($u in $users) {
+        $existingNames[$u.Name.ToLower()] = $true
+        $u | Add-Member -MemberType NoteProperty -Name "IsDraft" -Value $false -Force
         $it = New-Object System.Windows.Forms.ListViewItem($u.Name)
         $it.SubItems.Add($u.FullName) | Out-Null
         $it.SubItems.Add($u.Role) | Out-Null
@@ -1548,6 +1549,59 @@ function Populate-UsersListView {
         }
         $lvUsers.Items.Add($it) | Out-Null
     }
+
+    # Tampilkan baris Draft (Template) untuk akun Service / Operator yang belum dibuat di Windows
+    # agar teknisi langsung melihat akun default apa saja yang otomatis dibuat saat klik 'Terapkan Perubahan'
+    $draftSpecs = @()
+    if ($null -ne $script:Config.admin_account -and $script:Config.admin_account.ensure_admin_user_exists -eq $true) {
+        $aName = [string]$script:Config.admin_account.username
+        if ($aName -ne "" -and -not $existingNames.ContainsKey($aName.ToLower())) {
+            $aFull = if ($null -ne $script:Config.admin_account.full_name -and $script:Config.admin_account.full_name -ne "") { [string]$script:Config.admin_account.full_name } else { $aName }
+            $draftSpecs += @{ Name = $aName; FullName = $aFull; Role = "Service"; IsAdmin = $true }
+        }
+    }
+    if ($null -ne $script:Config.operator_account -and $script:Config.operator_account.ensure_operator_user_exists -eq $true) {
+        $oName = [string]$script:Config.operator_account.username
+        if ($oName -ne "" -and -not $existingNames.ContainsKey($oName.ToLower())) {
+            $oFull = if ($null -ne $script:Config.operator_account.full_name -and $script:Config.operator_account.full_name -ne "") { [string]$script:Config.operator_account.full_name } else { $oName }
+            $draftSpecs += @{ Name = $oName; FullName = $oFull; Role = "Operator"; IsAdmin = $false }
+        }
+    }
+
+    foreach ($d in $draftSpecs) {
+        $it = New-Object System.Windows.Forms.ListViewItem($d.Name)
+        $it.SubItems.Add($d.FullName) | Out-Null
+        $it.SubItems.Add($d.Role) | Out-Null
+        $it.SubItems.Add("Draft (Template)") | Out-Null
+        $it.SubItems.Add("Otomatis dibuat saat klik 'Terapkan Perubahan'") | Out-Null
+        $it.ForeColor = [System.Drawing.Color]::SteelBlue
+        $it.Font = $fontItalic
+        $it.Tag = New-Object PSObject -Property @{
+            Name          = $d.Name
+            FullName      = $d.FullName
+            Role          = $d.Role
+            IsAdmin       = $d.IsAdmin
+            Enabled       = $false
+            IsCurrentUser = $false
+            IsBuiltIn     = $false
+            IsDraft       = $true
+        }
+        $lvUsers.Items.Add($it) | Out-Null
+    }
+}
+
+function Test-SelectedUserIsDraft {
+    param($UserObj)
+    if ($null -ne $UserObj -and $UserObj.IsDraft -eq $true) {
+        [System.Windows.Forms.MessageBox]::Show(
+            "Akun '$($UserObj.Name)' (Role: $($UserObj.Role)) masih berstatus Draft (Template) dan belum dibuat di Windows.`r`n`r`nKlik 'Terapkan Perubahan' pada tab 'Hardening Utama' untuk membuatnya otomatis (atau buat manual lewat '+ Tambah User Baru').",
+            "Akun Masih Draft (Template)",
+            "OK",
+            "Information"
+        ) | Out-Null
+        return $true
+    }
+    return $false
 }
 
 function Refresh-SnapshotsDropdown {
@@ -1597,29 +1651,49 @@ function Sync-GuiFromLiveState {
     $script:LiveState = Get-LiveSystemState
     $h = $script:LiveState.Hardening
 
-    $chkUac.Checked        = [bool]$h.UacHardened
-    $chkRansomware.Checked = [bool]($h.WshDisabled -or $h.AutoRunDisabled -or $h.Smb1Disabled)
-    $chkOffice.Checked     = [bool]$h.OfficeMacroHardened
-    $chkDefender.Checked   = ($script:LiveState.Defender.CfaMode -ne "Disabled")
-    $chkFirewall.Checked   = [bool]($script:LiveState.Firewall.AllProfilesEnabled -and $script:LiveState.Firewall.ToolkitRulesCount -gt 0)
-    $chkUsb.Checked        = ($script:LiveState.Usb.Mode -ne "Enable")
-    $chkChrome.Checked     = [bool]$script:LiveState.Chrome.IsConfigured
-
-    try {
-        $sshSt = Get-SshServerStatus
-        $chkSsh.Checked = ($sshSt.ServiceStatus -eq "Running")
-    } catch {
-        $chkSsh.Checked = $false
-    }
-
+    # Hitung status live tiap modul untuk ditampilkan sebagai badge [...] pada label checkbox
+    # Catatan UX v2.2: Checkbox tetap mempertahankan centangan target (default siap terapkan dari config.json)
+    # agar teknisi di PC baru tidak bingung melihat semua checkbox kosong.
     $admName = if ($null -ne $script:Config.admin_account) { $script:Config.admin_account.username } else { "Service" }
     $opName  = if ($null -ne $script:Config.operator_account) { $script:Config.operator_account.username } else { "Operator" }
     $hasAdm  = $null -ne (Get-LocalUser -Name $admName -ErrorAction SilentlyContinue)
     $hasOp   = $null -ne (Get-LocalUser -Name $opName  -ErrorAction SilentlyContinue)
-    $chkOperator.Checked = ($hasAdm -and $hasOp)
 
-    $cmbUsbModeMain.SelectedItem = $script:LiveState.Usb.Mode
+    $stAcc = if ($hasAdm -and $hasOp) { "OK: $admName & $opName" } elseif ($hasAdm) { "$opName Draft" } elseif ($hasOp) { "$admName Draft" } else { "Belum Dibuat" }
+    $stUac = if ($h.UacHardened) { "Aktif" } else { "Default" }
+    $stRan = if ($h.WshDisabled -and $h.AutoRunDisabled) { "Aktif" } else { "Default" }
+    $stOff = if ($h.OfficeMacroHardened) { "Aktif" } else { "Default" }
+    $stDef = if ($script:LiveState.Defender.CfaMode -ne "Disabled") { $script:LiveState.Defender.CfaMode } else { "Nonaktif" }
+    $stFw  = if ($script:LiveState.Firewall.AllProfilesEnabled -and $script:LiveState.Firewall.ToolkitRulesCount -gt 0) { "Aktif" } else { "Default" }
+    $stUsb = $script:LiveState.Usb.Mode
+    $stChr = if ($script:LiveState.Chrome.IsConfigured) { "Aktif" } else { "Belum Diatur" }
+
+    $stSsh = "Nonaktif"
+    try {
+        $sshSt = Get-SshServerStatus
+        if ($sshSt.ServiceStatus -eq "Running") { $stSsh = "Aktif" }
+    } catch {}
+
+    $chkOperator.Text   = "1. Akun Kantor (Service & Operator + RestrictRun, Blokir CMD/Regedit)  [$stAcc]"
+    $chkUac.Text        = "2. Hardening UAC (Wajib password Service di Secure Desktop)  [$stUac]"
+    $chkRansomware.Text = "3. Anti-Ransomware (WSH, SMBv1, AutoRun, LLMNR), Auto Lock & ACL  [$stRan]"
+    $chkOffice.Text     = "4. Keamanan Macro & Protected View Microsoft Office 2021  [$stOff]"
+    $chkDefender.Text   = "5. Windows Defender CFA + Whitelist (Accurate, Office 2021, AnyDesk)  [$stDef]"
+    $chkFirewall.Text   = "6. Windows Firewall (Blokir SMB 445, Izinkan Accurate 3050 & AnyDesk)  [$stFw]"
+    $chkUsb.Text        = "7. Kontrol USB Storage & HP/MTP [PC: $stUsb] -> Target:"
+    $chkChrome.Text     = "8. Kebijakan Browser Chrome & Edge (Strict Whitelist-Only)  [$stChr]"
+    $chkSsh.Text        = "9. OpenSSH Server (Remote Service IT via SSH)  [$stSsh]"
+
+    # Jika PC sudah menerapkan mode USB (Disable/ReadOnly), pertahankan mode aktif itu di dropdown target
+    # Jika PC masih default Windows (Enable), biarkan dropdown target mengikuti template config.json (Disable)
+    if ($script:LiveState.Usb.Mode -ne "Enable") {
+        $cmbUsbModeMain.SelectedItem = $script:LiveState.Usb.Mode
+    } elseif ($null -ne $script:Config.usb_storage.mode) {
+        $cmbUsbModeMain.SelectedItem = $script:Config.usb_storage.mode
+    }
     if ($cmbUsbModeMain.SelectedIndex -lt 0) { $cmbUsbModeMain.SelectedIndex = 0 }
+
+    # Tab 2 (USB & Chrome) selalu mencerminkan kondisi aktual PC secara langsung
     Sync-UsbCheckboxesFromMode -Mode $script:LiveState.Usb.Mode
 
     if ($script:LiveState.Chrome.IsConfigured) {
@@ -1753,7 +1827,7 @@ $btnScanLive.Add_Click({
     Sync-GuiFromLiveState
     Update-DashboardStatus
     [System.Windows.Forms.MessageBox]::Show(
-        "Scan Kondisi PC (Live State) selesai!`r`nSeluruh checkbox modul, mode USB, daftar Chrome aktif, daftar User, dan Snapshot telah disinkronkan dengan kondisi nyata PC saat ini.",
+        "Scan Kondisi PC (Live State) selesai!`r`nStatus [...] pada seluruh modul, status USB, daftar Browser aktif, daftar User (+ Draft Template), dan Snapshot telah diperbarui sesuai kondisi nyata PC.",
         "Live Scan Selesai",
         "OK",
         "Information"
@@ -1874,6 +1948,7 @@ $btnUserRename.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
+    if (Test-SelectedUserIsDraft $selUser) { return }
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "Ubah Nama / Rename User: $($selUser.Name)"
     $dlg.Size = New-Object System.Drawing.Size(430, 245)
@@ -1918,6 +1993,7 @@ $btnUserRole.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
+    if (Test-SelectedUserIsDraft $selUser) { return }
     $targetRole = if ($selUser.IsAdmin) { "Operator" } else { "Service" }
     $effectNote = if ($targetRole -eq "Operator") {
         "Pembatasan Role Operator (Strict App Whitelist / RestrictRun, blokir CMD & Regedit) akan otomatis diterapkan."
@@ -1956,6 +2032,7 @@ $btnUserResetPw.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
+    if (Test-SelectedUserIsDraft $selUser) { return }
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "Reset Password: $($selUser.Name)"
     $dlg.Size = New-Object System.Drawing.Size(400, 210)
@@ -1996,6 +2073,7 @@ $btnUserToggle.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
+    if (Test-SelectedUserIsDraft $selUser) { return }
     $newState = -not $selUser.Enabled
     $actText  = if ($newState) { "MENGAKTIFKAN" } else { "MENONAKTIFKAN" }
     $ask = [System.Windows.Forms.MessageBox]::Show("Apakah Anda yakin ingin $actText akun '$($selUser.Name)'?", "Konfirmasi", "YesNo", "Question")
@@ -2014,6 +2092,7 @@ $btnUserDelete.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
+    if (Test-SelectedUserIsDraft $selUser) { return }
 
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "Konfirmasi Hapus User: $($selUser.Name)"
