@@ -103,8 +103,8 @@ $form = New-Object System.Windows.Forms.Form
 $form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.0"
 $form.Size = New-Object System.Drawing.Size(940, 770)
 $form.StartPosition = "CenterScreen"
-$form.FormBorderStyle = "FixedSingle"
-$form.MaximizeBox = $false
+$form.FormBorderStyle = "Sizable"
+$form.MaximizeBox = $true
 $form.BackColor = $colorBgMain
 $form.Font = $fontNormal
 
@@ -637,14 +637,41 @@ $clbSshUsers.Location = New-Object System.Drawing.Point(14, 88)
 $clbSshUsers.Size = New-Object System.Drawing.Size(248, 72)
 $grpSshEditor.Controls.Add($clbSshUsers)
 
-New-SmallLabel $grpSshEditor 276 22 238 "IP / Subnet Diizinkan (1 per baris):" | Out-Null
-$txtSshSources = New-Object System.Windows.Forms.TextBox
-$txtSshSources.Multiline = $true
-$txtSshSources.ScrollBars = "Vertical"
-$txtSshSources.Font = $fontMono
-$txtSshSources.Location = New-Object System.Drawing.Point(276, 40)
-$txtSshSources.Size = New-Object System.Drawing.Size(238, 120)
-$grpSshEditor.Controls.Add($txtSshSources)
+New-SmallLabel $grpSshEditor 276 22 238 "IP / Subnet Diizinkan (Tabel 1 Kolom):" | Out-Null
+$cmbSshSrcInput = New-Object System.Windows.Forms.ComboBox
+$cmbSshSrcInput.DropDownStyle = "DropDown"
+$cmbSshSrcInput.Font = $fontNormal
+$cmbSshSrcInput.Location = New-Object System.Drawing.Point(276, 40)
+$cmbSshSrcInput.Size = New-Object System.Drawing.Size(164, 24)
+$cmbSshSrcInput.Items.AddRange(@("LocalSubnet", "Any", "127.0.0.1", "192.168.1.0/24"))
+$cmbSshSrcInput.Text = "192.168.1.10"
+$grpSshEditor.Controls.Add($cmbSshSrcInput)
+
+$btnSshSrcAdd = New-Object System.Windows.Forms.Button
+$btnSshSrcAdd.Text = "+"
+$btnSshSrcAdd.Font = $fontBold
+$btnSshSrcAdd.BackColor = $colorPrimary
+$btnSshSrcAdd.ForeColor = [System.Drawing.Color]::White
+$btnSshSrcAdd.FlatStyle = "Flat"
+$btnSshSrcAdd.Location = New-Object System.Drawing.Point(444, 39)
+$btnSshSrcAdd.Size = New-Object System.Drawing.Size(32, 25)
+$grpSshEditor.Controls.Add($btnSshSrcAdd)
+
+$btnSshSrcDel = New-Object System.Windows.Forms.Button
+$btnSshSrcDel.Text = "-"
+$btnSshSrcDel.Font = $fontBold
+$btnSshSrcDel.BackColor = $colorDanger
+$btnSshSrcDel.ForeColor = [System.Drawing.Color]::White
+$btnSshSrcDel.FlatStyle = "Flat"
+$btnSshSrcDel.Location = New-Object System.Drawing.Point(480, 39)
+$btnSshSrcDel.Size = New-Object System.Drawing.Size(34, 25)
+$grpSshEditor.Controls.Add($btnSshSrcDel)
+
+$lbSshSources = New-Object System.Windows.Forms.ListBox
+$lbSshSources.Font = $fontMono
+$lbSshSources.Location = New-Object System.Drawing.Point(276, 68)
+$lbSshSources.Size = New-Object System.Drawing.Size(238, 92)
+$grpSshEditor.Controls.Add($lbSshSources)
 
 New-SmallLabel $grpSshEditor 528 22 314 "SSH Public Keys (1 key per baris, opsional):" | Out-Null
 $txtSshKeys = New-Object System.Windows.Forms.TextBox
@@ -1151,14 +1178,21 @@ function Populate-GuiFromConfig {
         }
     }
 
-    # Isi editor OpenSSH Server (CheckedListBox khusus Role Service + IP 1 per baris)
+    # Isi editor OpenSSH Server (CheckedListBox khusus Role Service + Tabel List IP 1 kolom)
+    $lbSshSources.Items.Clear()
     if ($null -ne $script:Config.openssh_server) {
         $sshCfg = $script:Config.openssh_server
         $txtSshPort.Text = if ($null -ne $sshCfg.port) { [string]$sshCfg.port } else { "22" }
-        $txtSshSources.Text = if ($null -ne $sshCfg.allowed_sources) { (@($sshCfg.allowed_sources) -join "`r`n") } else { "LocalSubnet" }
+        $srcArr = if ($null -ne $sshCfg.allowed_sources) { @($sshCfg.allowed_sources) } else { @("LocalSubnet") }
+        foreach ($srcIp in $srcArr) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$srcIp)) {
+                [void]$lbSshSources.Items.Add(([string]$srcIp).Trim())
+            }
+        }
         $chkSshPwAuth.Checked = if ($null -ne $sshCfg.allow_password_auth) { [bool]$sshCfg.allow_password_auth } else { $true }
         $txtSshKeys.Text = if ($null -ne $sshCfg.authorized_public_keys) { (@($sshCfg.authorized_public_keys) -join "`r`n") } else { "" }
     }
+    if ($lbSshSources.Items.Count -eq 0) { [void]$lbSshSources.Items.Add("LocalSubnet") }
     Populate-SshAllowedUsersList
 
     # Isi ListView whitelist aplikasi
@@ -2554,7 +2588,11 @@ function Sync-NetTabToConfig {
     }
     if ($sshUsers.Count -eq 0) { $sshUsers = @("Service") }
 
-    $sshSources = @($txtSshSources.Text -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    $sshSources = @()
+    foreach ($sIt in $lbSshSources.Items) {
+        $sStr = [string]$sIt
+        if ($sStr.Trim() -ne "") { $sshSources += $sStr.Trim() }
+    }
     if ($sshSources.Count -eq 0) { $sshSources = @("LocalSubnet") }
 
     $sshKeys = @($txtSshKeys.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" -and $_ -notmatch "^#" })
@@ -2591,35 +2629,36 @@ function Show-FirewallRuleDialog {
 
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = $Title
-    $dlg.Size = New-Object System.Drawing.Size(486, 448)
+    $dlg.Size = New-Object System.Drawing.Size(520, 480)
     $dlg.StartPosition = "CenterParent"
-    $dlg.FormBorderStyle = "FixedDialog"
+    $dlg.FormBorderStyle = "Sizable"
+    $dlg.MinimumSize = New-Object System.Drawing.Size(486, 460)
     $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
     $dlg.BackColor = [System.Drawing.Color]::White; $dlg.Font = $fontNormal
 
-    New-SmallLabel $dlg 16 14 438 "Nama Aturan (misal: Middleware Alat Hematologi Mindray):" | Out-Null
+    New-SmallLabel $dlg 16 14 468 "Nama Aturan (misal: Middleware Alat Hematologi Mindray):" | Out-Null
     $dName = New-Object System.Windows.Forms.TextBox
     $dName.Text = $InitName
     $dName.Location = New-Object System.Drawing.Point(16, 32)
-    $dName.Size = New-Object System.Drawing.Size(438, 24)
+    $dName.Size = New-Object System.Drawing.Size(468, 24)
     $dlg.Controls.Add($dName)
 
-    New-SmallLabel $dlg 16  66 140 "Arah Lalu Lintas:" | Out-Null
-    New-SmallLabel $dlg 168 66 136 "Protokol:" | Out-Null
-    New-SmallLabel $dlg 316 66 138 "Aksi:" | Out-Null
+    New-SmallLabel $dlg 16  66 150 "Arah Lalu Lintas:" | Out-Null
+    New-SmallLabel $dlg 178 66 146 "Protokol:" | Out-Null
+    New-SmallLabel $dlg 336 66 148 "Aksi:" | Out-Null
 
     $dDir = New-Object System.Windows.Forms.ComboBox
     $dDir.DropDownStyle = "DropDownList"
     $dDir.Location = New-Object System.Drawing.Point(16, 84)
-    $dDir.Size = New-Object System.Drawing.Size(140, 24)
+    $dDir.Size = New-Object System.Drawing.Size(150, 24)
     $dDir.Items.AddRange(@("Both (In+Out)", "Outbound (Keluar)", "Inbound (Masuk)"))
     if ($InitDir -ieq "Inbound") { $dDir.SelectedIndex = 2 } elseif ($InitDir -ieq "Outbound") { $dDir.SelectedIndex = 1 } else { $dDir.SelectedIndex = 0 }
     $dlg.Controls.Add($dDir)
 
     $dProto = New-Object System.Windows.Forms.ComboBox
     $dProto.DropDownStyle = "DropDownList"
-    $dProto.Location = New-Object System.Drawing.Point(168, 84)
-    $dProto.Size = New-Object System.Drawing.Size(136, 24)
+    $dProto.Location = New-Object System.Drawing.Point(178, 84)
+    $dProto.Size = New-Object System.Drawing.Size(146, 24)
     $dProto.Items.AddRange(@("TCP", "UDP", "TCP+UDP", "ICMPv4", "Any"))
     $dProto.SelectedItem = $InitProto
     if ($dProto.SelectedIndex -lt 0) { $dProto.SelectedIndex = 0 }
@@ -2627,27 +2666,27 @@ function Show-FirewallRuleDialog {
 
     $dAction = New-Object System.Windows.Forms.ComboBox
     $dAction.DropDownStyle = "DropDownList"
-    $dAction.Location = New-Object System.Drawing.Point(316, 84)
-    $dAction.Size = New-Object System.Drawing.Size(138, 24)
+    $dAction.Location = New-Object System.Drawing.Point(336, 84)
+    $dAction.Size = New-Object System.Drawing.Size(148, 24)
     $dAction.Items.AddRange(@("Allow", "Block"))
     $dAction.SelectedItem = $InitAction
     if ($dAction.SelectedIndex -lt 0) { $dAction.SelectedIndex = 0 }
     $dlg.Controls.Add($dAction)
 
-    New-SmallLabel $dlg 16 118 438 "Port (pilih preset atau ketik bebas, misal 9100 / 5100 / 515,631 / Any):" | Out-Null
+    New-SmallLabel $dlg 16 118 468 "Port (pilih preset atau ketik bebas, misal 9100 / 5100 / 515,631 / Any):" | Out-Null
     $dPort = New-Object System.Windows.Forms.ComboBox
     $dPort.DropDownStyle = "DropDown"
     $dPort.Location = New-Object System.Drawing.Point(16, 136)
-    $dPort.Size = New-Object System.Drawing.Size(438, 24)
+    $dPort.Size = New-Object System.Drawing.Size(468, 24)
     $dPort.Items.AddRange(@("Any", "9100", "5100", "3050", "7070", "445", "515,631", "80,443"))
     $dPort.Text = if ($InitPort -ne "") { $InitPort } else { "Any" }
     $dlg.Controls.Add($dPort)
 
-    New-SmallLabel $dlg 16 170 438 "Target IP / Subnet:" | Out-Null
+    New-SmallLabel $dlg 16 170 468 "Target IP / Subnet:" | Out-Null
     $dIpMode = New-Object System.Windows.Forms.ComboBox
     $dIpMode.DropDownStyle = "DropDownList"
     $dIpMode.Location = New-Object System.Drawing.Point(16, 188)
-    $dIpMode.Size = New-Object System.Drawing.Size(438, 24)
+    $dIpMode.Size = New-Object System.Drawing.Size(468, 24)
     $dIpMode.Items.AddRange(@(
         "LocalSubnet (Semua perangkat 1 jaringan LAN lokal)",
         "Any (Semua jaringan / LAN & Internet)",
@@ -2656,39 +2695,104 @@ function Show-FirewallRuleDialog {
     ))
     $dlg.Controls.Add($dIpMode)
 
-    New-SmallLabel $dlg 16 220 438 "Daftar IP / Subnet Khusus (1 IP per baris ke bawah, tanpa koma - misal 192.168.1.50):" | Out-Null
-    $dIpList = New-Object System.Windows.Forms.TextBox
-    $dIpList.Multiline = $true
-    $dIpList.ScrollBars = "Vertical"
-    $dIpList.Font = $fontMono
-    $dIpList.Location = New-Object System.Drawing.Point(16, 238)
-    $dIpList.Size = New-Object System.Drawing.Size(438, 118)
-    $dlg.Controls.Add($dIpList)
+    New-SmallLabel $dlg 16 220 468 "Daftar IP / Subnet Khusus (ketik 1 IP/subnet lalu klik '+ Tambah', tanpa koma):" | Out-Null
+    $dIpInput = New-Object System.Windows.Forms.TextBox
+    $dIpInput.Font = $fontMono
+    $dIpInput.Location = New-Object System.Drawing.Point(16, 238)
+    $dIpInput.Size = New-Object System.Drawing.Size(316, 24)
+    $dlg.Controls.Add($dIpInput)
+
+    $bIpAdd = New-Object System.Windows.Forms.Button
+    $bIpAdd.Text = "+ Tambah"
+    $bIpAdd.Font = $fontNormal
+    $bIpAdd.BackColor = $colorPrimary
+    $bIpAdd.ForeColor = [System.Drawing.Color]::White
+    $bIpAdd.FlatStyle = "Flat"
+    $bIpAdd.Location = New-Object System.Drawing.Point(338, 237)
+    $bIpAdd.Size = New-Object System.Drawing.Size(74, 26)
+    $dlg.Controls.Add($bIpAdd)
+
+    $bIpDel = New-Object System.Windows.Forms.Button
+    $bIpDel.Text = "Hapus"
+    $bIpDel.Font = $fontNormal
+    $bIpDel.BackColor = $colorDanger
+    $bIpDel.ForeColor = [System.Drawing.Color]::White
+    $bIpDel.FlatStyle = "Flat"
+    $bIpDel.Location = New-Object System.Drawing.Point(418, 237)
+    $bIpDel.Size = New-Object System.Drawing.Size(66, 26)
+    $dlg.Controls.Add($bIpDel)
+
+    $dIpTable = New-Object System.Windows.Forms.ListView
+    $dIpTable.View = "Details"
+    $dIpTable.FullRowSelect = $true
+    $dIpTable.GridLines = $true
+    $dIpTable.Font = $fontMono
+    $dIpTable.Location = New-Object System.Drawing.Point(16, 268)
+    $dIpTable.Size = New-Object System.Drawing.Size(468, 122)
+    $dIpTable.Columns.Add("Alamat IP / Subnet", 442) | Out-Null
+    $dlg.Controls.Add($dIpTable)
+
+    $addIpRowAction = {
+        $cand = $dIpInput.Text.Trim()
+        if ($cand -eq "") { return }
+        foreach ($ex in $dIpTable.Items) {
+            if ($ex.Text -ieq $cand) {
+                $dIpInput.Text = ""
+                return
+            }
+        }
+        $dIpTable.Items.Add((New-Object System.Windows.Forms.ListViewItem($cand))) | Out-Null
+        $dIpInput.Text = ""
+        $dIpInput.Focus()
+    }
+    $bIpAdd.Add_Click($addIpRowAction)
+    $dIpInput.Add_KeyDown({
+        if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
+            $_.SuppressKeyPress = $true
+            & $addIpRowAction
+        }
+    })
+    $bIpDel.Add_Click({
+        foreach ($selIp in @($dIpTable.SelectedItems)) {
+            $dIpTable.Items.Remove($selIp)
+        }
+    })
+
+    $setIpTableEnabled = {
+        param([bool]$On)
+        $dIpInput.Enabled = $On
+        $bIpAdd.Enabled   = $On
+        $bIpDel.Enabled   = $On
+        $dIpTable.Enabled = $On
+    }
 
     $ipTrim = $InitIp.Trim()
     if ($ipTrim -ieq "LocalSubnet" -or $ipTrim -eq "") {
         $dIpMode.SelectedIndex = 0
-        $dIpList.Enabled = $false
+        & $setIpTableEnabled $false
     } elseif ($ipTrim -ieq "Any") {
         $dIpMode.SelectedIndex = 1
-        $dIpList.Enabled = $false
+        & $setIpTableEnabled $false
     } elseif ($ipTrim -ieq "127.0.0.1" -or $ipTrim -ieq "localhost") {
         $dIpMode.SelectedIndex = 2
-        $dIpList.Enabled = $false
+        & $setIpTableEnabled $false
     } else {
         $dIpMode.SelectedIndex = 3
-        $dIpList.Enabled = $true
+        & $setIpTableEnabled $true
         $lines = @($ipTrim -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $dIpList.Text = ($lines -join "`r`n")
+        foreach ($ln in $lines) {
+            $dIpTable.Items.Add((New-Object System.Windows.Forms.ListViewItem($ln))) | Out-Null
+        }
     }
 
     $dIpMode.Add_SelectedIndexChanged({
-        $dIpList.Enabled = ($dIpMode.SelectedIndex -eq 3)
-        if ($dIpList.Enabled) { $dIpList.Focus() }
+        $isCustom = ($dIpMode.SelectedIndex -eq 3)
+        & $setIpTableEnabled $isCustom
+        if ($isCustom) { $dIpInput.Focus() }
     })
 
-    $bOk = New-Object System.Windows.Forms.Button; $bOk.Text = "Simpan Aturan"; $bOk.Font = $fontBold; $bOk.BackColor = $colorPrimary; $bOk.ForeColor = [System.Drawing.Color]::White; $bOk.FlatStyle = "Flat"; $bOk.Location = New-Object System.Drawing.Point(224, 366); $bOk.Size = New-Object System.Drawing.Size(130, 34); $dlg.Controls.Add($bOk)
-    $bCn = New-Object System.Windows.Forms.Button; $bCn.Text = "Batal"; $bCn.BackColor = $colorSecondary; $bCn.ForeColor = [System.Drawing.Color]::White; $bCn.FlatStyle = "Flat"; $bCn.Location = New-Object System.Drawing.Point(362, 366); $bCn.Size = New-Object System.Drawing.Size(92, 34); $dlg.Controls.Add($bCn)
+    $bOk = New-Object System.Windows.Forms.Button; $bOk.Text = "Simpan Aturan"; $bOk.Font = $fontBold; $bOk.BackColor = $colorPrimary; $bOk.ForeColor = [System.Drawing.Color]::White; $bOk.FlatStyle = "Flat"; $bOk.Location = New-Object System.Drawing.Point(254, 398); $bOk.Size = New-Object System.Drawing.Size(130, 34); $dlg.Controls.Add($bOk)
+    $bCn = New-Object System.Windows.Forms.Button; $bCn.Text = "Batal"; $bCn.BackColor = $colorSecondary; $bCn.ForeColor = [System.Drawing.Color]::White; $bCn.FlatStyle = "Flat"; $bCn.Location = New-Object System.Drawing.Point(392, 398); $bCn.Size = New-Object System.Drawing.Size(92, 34); $dlg.Controls.Add($bCn)
 
     $dlg.CancelButton = $bCn
     $outRes = @{ Saved = $false }
@@ -2714,9 +2818,14 @@ function Show-FirewallRuleDialog {
             1 { $ipVal = "Any" }
             2 { $ipVal = "127.0.0.1" }
             3 {
-                $ipRows = @($dIpList.Text -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+                # Jika user sudah mengetik IP di kotak input tapi lupa klik + Tambah, otomatis ikut dimasukkan
+                if ($dIpInput.Text.Trim() -ne "") { & $addIpRowAction }
+                $ipRows = @()
+                foreach ($rowIt in $dIpTable.Items) {
+                    if ($rowIt.Text.Trim() -ne "") { $ipRows += $rowIt.Text.Trim() }
+                }
                 if ($ipRows.Count -eq 0) {
-                    [System.Windows.Forms.MessageBox]::Show("Masukkan minimal 1 IP / Subnet (1 per baris), atau pilih LocalSubnet / Any.", "Validasi IP", "OK", "Warning") | Out-Null
+                    [System.Windows.Forms.MessageBox]::Show("Tambahkan minimal 1 IP / Subnet ke tabel, atau pilih LocalSubnet / Any.", "Validasi IP", "OK", "Warning") | Out-Null
                     return
                 }
                 $ipVal = ($ipRows -join ", ")
@@ -2738,6 +2847,21 @@ function Show-FirewallRuleDialog {
     $dlg.Dispose()
     return $outRes
 }
+
+# Event tombol + dan - untuk tabel IP OpenSSH (1 kolom tanpa koma)
+$btnSshSrcAdd.Add_Click({
+    $val = $cmbSshSrcInput.Text.Trim()
+    if ($val -eq "") { return }
+    foreach ($ex in $lbSshSources.Items) {
+        if (([string]$ex) -ieq $val) { return }
+    }
+    [void]$lbSshSources.Items.Add($val)
+})
+$btnSshSrcDel.Add_Click({
+    if ($lbSshSources.SelectedIndex -ge 0) {
+        $lbSshSources.Items.RemoveAt($lbSshSources.SelectedIndex)
+    }
+})
 
 # Tambah aturan Firewall baru lewat jendela form (langsung tercentang Aktif)
 $btnAddFwRule.Add_Click({
@@ -2910,6 +3034,94 @@ $btnRevertChrome.Add_Click({
         Set-ButtonsEnabled $true
     }
 })
+
+# ==============================================================================
+# LAYOUT RESPONSIF (RESIZABLE & MAXIMIZE - LEGA DI LAYAR BESAR MAUPUN LAPTOP)
+# ==============================================================================
+$aTLR  = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right
+$aTBLR = $aTLR -bor [System.Windows.Forms.AnchorStyles]::Bottom
+$aTR   = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Right
+$aTBR  = $aTR -bor [System.Windows.Forms.AnchorStyles]::Bottom
+$aBLR  = [System.Windows.Forms.AnchorStyles]::Bottom -bor [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right
+$aBL   = [System.Windows.Forms.AnchorStyles]::Bottom -bor [System.Windows.Forms.AnchorStyles]::Left
+
+# Header, Status & TabControl utama
+$pnlHeader.Anchor       = $aTLR
+$lblDeviceId.Anchor     = $aTR
+$btnCopyDeviceId.Anchor = $aTR
+$grpStatus.Anchor       = $aTLR
+$tabs.Anchor            = $aTBLR
+
+# Tab 1: Hardening Utama
+$grpModules.Anchor      = $aTLR
+$chkOperator.Anchor     = $aTLR
+$chkUac.Anchor          = $aTLR
+$chkRansomware.Anchor   = $aTLR
+$chkOffice.Anchor       = $aTLR
+$chkDefender.Anchor     = $aTLR
+$chkFirewall.Anchor     = $aTLR
+$chkChrome.Anchor       = $aTLR
+$chkSsh.Anchor          = $aTLR
+$cmbUsbModeMain.Anchor  = $aTR
+$lblNoteMain.Anchor     = $aTLR
+
+# Tab 2: Manajemen User
+$lvUsers.Anchor         = $aTBLR
+$grpUserActions.Anchor  = $aBLR
+
+# Tab 3: USB & Chrome
+$grpUsbQuick.Anchor       = $aTLR
+$lblUsbLiveBadge.Anchor   = $aTR
+$btnApplyUsb.Anchor       = $aTR
+$grpChromeQuick.Anchor    = $aTBLR
+$txtChromeAllow.Anchor    = $aTBLR
+$lblExtAllow.Anchor       = $aTR
+$txtChromeExtAllow.Anchor = $aTBR
+$btnSaveChrome.Anchor     = $aBL
+$btnApplyChrome.Anchor    = $aBL
+$btnRevertChrome.Anchor   = $aBL
+$btnPullChromeLive.Anchor = $aBL
+
+# Tab 4: Firewall & SSH
+$grpCustomFw.Anchor     = $aTBLR
+$lvFwRules.Anchor       = $aTBLR
+$btnAddFwRule.Anchor    = $aBL
+$btnUpdateFwRule.Anchor = $aBL
+$btnDelFwRule.Anchor    = $aBL
+$lblFwHint.Anchor       = $aBLR
+$grpSshEditor.Anchor    = $aBLR
+$txtSshKeys.Anchor      = $aTLR
+$btnSaveNetLocal.Anchor = $aBL
+$btnApplyFwSsh.Anchor   = $aBL
+$btnDisableSsh.Anchor   = $aBL
+
+# Tab 5: Whitelist App
+$lvApps.Anchor               = $aTBLR
+$grpAddApp.Anchor            = $aBLR
+$txtAppPath.Anchor           = $aTLR
+$btnBrowseApp.Anchor         = $aTR
+$btnAddApp.Anchor            = $aTR
+$btnDelApp.Anchor            = $aTR
+$btnSaveAppsLocal.Anchor     = $aBL
+$btnApplyWhitelistNow.Anchor = $aBL
+$btnEditLocalConfig.Anchor   = $aBL
+$btnEditConfig.Anchor        = $aBL
+$btnReloadConfig.Anchor      = $aBL
+
+# Tab 6: Backup & Rollback
+$grpSnapPrimary.Anchor  = $aTLR
+$cmbSnapshots.Anchor    = $aTLR
+$btnRefreshSnaps.Anchor = $aTR
+$grpResetFactory.Anchor = $aTLR
+
+# Tab 7: Log Eksekusi
+$rtbLog.Anchor            = $aTBLR
+$btnClearLog.Anchor       = $aBL
+$btnOpenLogFolder2.Anchor = $aBL
+
+# Ukuran awal yang lega (1120x770) dengan batas minimum aman & bebas Maximize / tarik pinggir
+$form.MinimumSize = New-Object System.Drawing.Size(940, 720)
+$form.Size        = New-Object System.Drawing.Size(1120, 770)
 
 # ==============================================================================
 # MUAT DATA AWAL (LIVE STATE 2-ARAH) & TAMPILKAN FORM
