@@ -1624,7 +1624,9 @@ function Invoke-FirewallHardening {
         }
         Write-HardeningLog "Aturan Firewall aplikasi selesai ($appRules program terinstal didaftarkan di grup '$script:FirewallGroup')." "OK" $Callback
 
-        # 7. Terapkan aturan IP & Port Whitelist Custom dari config.json / config.local.json
+        # 7. Terapkan aturan IP & Port Whitelist / Preset dari config.json / config.local.json
+        #    Mendukung Direction: Inbound | Outbound | Both (In+Out)
+        #    Mendukung Protocol : TCP | UDP | TCP+UDP | ICMPv4 | Any
         $customApplied = 0
         if ($null -ne $fw.custom_rules) {
             foreach ($cr in @($fw.custom_rules)) {
@@ -1634,15 +1636,17 @@ function Invoke-FirewallHardening {
                 $rName = "Rule"
                 if ($null -ne $cr.name -and $cr.name.ToString().Trim() -ne "") { $rName = $cr.name.ToString().Trim() }
 
-                $rDir = "Outbound"
-                if ($null -ne $cr.direction -and $cr.direction.ToString().Trim() -match "^(Inbound|Outbound)$") {
-                    $rDir = $cr.direction.ToString().Trim()
+                $rDirRaw = "Outbound"
+                if ($null -ne $cr.direction -and $cr.direction.ToString().Trim() -match "^(Inbound|Outbound|Both)$") {
+                    $rDirRaw = $cr.direction.ToString().Trim()
                 }
+                $dirList = if ($rDirRaw -ieq "Both") { @("Inbound", "Outbound") } else { @($rDirRaw) }
 
-                $rProto = "TCP"
-                if ($null -ne $cr.protocol -and $cr.protocol.ToString().Trim() -match "^(TCP|UDP|Any)$") {
-                    $rProto = $cr.protocol.ToString().Trim()
+                $rProtoRaw = "TCP"
+                if ($null -ne $cr.protocol -and $cr.protocol.ToString().Trim() -match "^(TCP|UDP|TCP\+UDP|ICMPv4|Any)$") {
+                    $rProtoRaw = $cr.protocol.ToString().Trim()
                 }
+                $protoList = if ($rProtoRaw -ieq "TCP+UDP") { @("TCP", "UDP") } else { @($rProtoRaw) }
 
                 $rAction = "Allow"
                 if ($null -ne $cr.action -and $cr.action.ToString().Trim() -match "^(Allow|Block)$") {
@@ -1659,45 +1663,54 @@ function Invoke-FirewallHardening {
                     $rIpRaw = $cr.remote_ip.ToString().Trim()
                 }
 
-                $ruleParams = @{
-                    DisplayName = ("WCH - Custom: {0}" -f $rName)
-                    Group       = $script:FirewallGroup
-                    Direction   = $rDir
-                    Protocol    = $rProto
-                    Action      = $rAction
-                    Profile     = "Any"
-                    ErrorAction = "Stop"
-                }
+                foreach ($oneDir in $dirList) {
+                    foreach ($oneProto in $protoList) {
+                        $suffixParts = @()
+                        if ($dirList.Count -gt 1)   { $suffixParts += $oneDir }
+                        if ($protoList.Count -gt 1) { $suffixParts += $oneProto }
+                        $dispSuffix = if ($suffixParts.Count -gt 0) { " [$($suffixParts -join '/')]" } else { "" }
 
-                if ($rIpRaw -ine "Any") {
-                    $ipList = @($rIpRaw -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-                    if ($ipList.Count -gt 0) {
-                        $ruleParams["RemoteAddress"] = $ipList
-                    }
-                }
+                        $ruleParams = @{
+                            DisplayName = ("WCH - Rule: {0}{1}" -f $rName, $dispSuffix)
+                            Group       = $script:FirewallGroup
+                            Direction   = $oneDir
+                            Protocol    = $oneProto
+                            Action      = $rAction
+                            Profile     = "Any"
+                            ErrorAction = "Stop"
+                        }
 
-                if (($rProto -ieq "TCP" -or $rProto -ieq "UDP") -and $rPortRaw -ine "Any") {
-                    $portList = @($rPortRaw -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-                    if ($portList.Count -gt 0) {
-                        if ($rDir -ieq "Inbound") {
-                            $ruleParams["LocalPort"] = $portList
-                        } else {
-                            $ruleParams["RemotePort"] = $portList
+                        if ($rIpRaw -ine "Any") {
+                            $ipList = @($rIpRaw -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+                            if ($ipList.Count -gt 0) {
+                                $ruleParams["RemoteAddress"] = $ipList
+                            }
+                        }
+
+                        if (($oneProto -ieq "TCP" -or $oneProto -ieq "UDP") -and $rPortRaw -ine "Any") {
+                            $portList = @($rPortRaw -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+                            if ($portList.Count -gt 0) {
+                                if ($oneDir -ieq "Inbound") {
+                                    $ruleParams["LocalPort"] = $portList
+                                } else {
+                                    $ruleParams["RemotePort"] = $portList
+                                }
+                            }
+                        }
+
+                        try {
+                            New-NetFirewallRule @ruleParams | Out-Null
+                            $customApplied++
+                            Write-HardeningLog "Firewall Rule '$rName'$dispSuffix diterapkan ($rAction $oneDir $oneProto Port=$rPortRaw IP=$rIpRaw)." "OK" $Callback
+                        } catch {
+                            Write-HardeningLog "Gagal menerapkan Firewall Rule '$rName'$dispSuffix : $($_.Exception.Message)" "WARN" $Callback
                         }
                     }
-                }
-
-                try {
-                    New-NetFirewallRule @ruleParams | Out-Null
-                    $customApplied++
-                    Write-HardeningLog "Custom Firewall Rule '$rName' diterapkan ($rAction $rDir $rProto Port=$rPortRaw IP=$rIpRaw)." "OK" $Callback
-                } catch {
-                    Write-HardeningLog "Gagal menerapkan Custom Firewall Rule '$rName': $($_.Exception.Message)" "WARN" $Callback
                 }
             }
         }
         if ($customApplied -gt 0) {
-            Write-HardeningLog "Total $customApplied Custom IP/Port Firewall Rule aktif di grup '$script:FirewallGroup'." "OK" $Callback
+            Write-HardeningLog "Total $customApplied aturan Firewall aktif di grup '$script:FirewallGroup'." "OK" $Callback
         }
     } catch {
         Write-HardeningLog "Gagal menerapkan beberapa aturan Windows Firewall: $($_.Exception.Message)" "ERROR" $Callback

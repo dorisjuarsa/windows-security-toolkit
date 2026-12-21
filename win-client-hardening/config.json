@@ -128,10 +128,84 @@
     "enable_all_profiles": true,
     "default_inbound_action": "Block",
     "default_outbound_action": "Allow",
-    "block_inbound_smb_445": true,
-    "allow_accurate_firebird_port_3050": true,
-    "allow_anydesk_port_7070": true,
-    "custom_rules": []
+    "block_inbound_smb_445": false,
+    "allow_accurate_firebird_port_3050": false,
+    "allow_anydesk_port_7070": false,
+    "_keterangan_custom_rules": "Preset aturan Firewall siap centang di Tab Firewall & SSH. Arah mendukung Inbound, Outbound, atau Both (In+Out). Protokol mendukung TCP, UDP, TCP+UDP, ICMPv4, atau Any.",
+    "custom_rules": [
+      {
+        "name": "Blokir SMB Inbound (Anti-Ransomware)",
+        "direction": "Inbound",
+        "protocol": "TCP",
+        "port": "445",
+        "remote_ip": "Any",
+        "action": "Block",
+        "enabled": true
+      },
+      {
+        "name": "Accurate Firebird Database",
+        "direction": "Both",
+        "protocol": "TCP",
+        "port": "3050",
+        "remote_ip": "LocalSubnet",
+        "action": "Allow",
+        "enabled": true
+      },
+      {
+        "name": "AnyDesk Remote Support",
+        "direction": "Both",
+        "protocol": "TCP+UDP",
+        "port": "7070",
+        "remote_ip": "Any",
+        "action": "Allow",
+        "enabled": true
+      },
+      {
+        "name": "Printer Jaringan RAW (JetDirect)",
+        "direction": "Outbound",
+        "protocol": "TCP",
+        "port": "9100",
+        "remote_ip": "LocalSubnet",
+        "action": "Allow",
+        "enabled": true
+      },
+      {
+        "name": "Printer Jaringan LPD & IPP",
+        "direction": "Outbound",
+        "protocol": "TCP",
+        "port": "515,631",
+        "remote_ip": "LocalSubnet",
+        "action": "Allow",
+        "enabled": true
+      },
+      {
+        "name": "Middleware Alat Hematologi / LIS",
+        "direction": "Both",
+        "protocol": "TCP",
+        "port": "5100",
+        "remote_ip": "LocalSubnet",
+        "action": "Allow",
+        "enabled": false
+      },
+      {
+        "name": "Shared Folder Server Kantor (SMB Out)",
+        "direction": "Outbound",
+        "protocol": "TCP",
+        "port": "445",
+        "remote_ip": "LocalSubnet",
+        "action": "Allow",
+        "enabled": false
+      },
+      {
+        "name": "Ping Diagnostik LAN (ICMP)",
+        "direction": "Inbound",
+        "protocol": "ICMPv4",
+        "port": "Any",
+        "remote_ip": "LocalSubnet",
+        "action": "Allow",
+        "enabled": false
+      }
+    ]
   },
   "openssh_server": {
     "port": 22,

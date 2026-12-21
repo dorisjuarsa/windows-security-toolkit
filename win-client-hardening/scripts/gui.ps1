@@ -530,10 +530,10 @@ $btnPullChromeLive.Size = New-Object System.Drawing.Size(174, 36)
 $grpChromeQuick.Controls.Add($btnPullChromeLive)
 
 # ==============================================================================
-# TAB 3: FIREWALL CUSTOM IP/PORT WHITELIST & OPENSSH (DUAL JSON READ-WRITE)
+# TAB 3: FIREWALL PRESET / CUSTOM IP & PORT + OPENSSH (DUAL JSON READ-WRITE)
 # ==============================================================================
 $grpCustomFw = New-Object System.Windows.Forms.GroupBox
-$grpCustomFw.Text = "Custom IP & Port Whitelist Firewall (Disimpan ke config.local.json)"
+$grpCustomFw.Text = "Aturan Firewall (Centang = Aktif | Klik Baris untuk Edit Port/IP | Disimpan ke config.local.json)"
 $grpCustomFw.Font = $fontBold
 $grpCustomFw.Location = New-Object System.Drawing.Point(14, 10)
 $grpCustomFw.Size = New-Object System.Drawing.Size(856, 230)
@@ -541,17 +541,18 @@ $tabNet.Controls.Add($grpCustomFw)
 
 $lvFwRules = New-Object System.Windows.Forms.ListView
 $lvFwRules.View = "Details"
+$lvFwRules.CheckBoxes = $true
 $lvFwRules.FullRowSelect = $true
 $lvFwRules.GridLines = $true
 $lvFwRules.Font = $fontNormal
 $lvFwRules.Location = New-Object System.Drawing.Point(12, 22)
 $lvFwRules.Size = New-Object System.Drawing.Size(832, 122)
-$lvFwRules.Columns.Add("Nama Aturan", 215) | Out-Null
-$lvFwRules.Columns.Add("Arah", 85) | Out-Null
-$lvFwRules.Columns.Add("Protokol", 70) | Out-Null
-$lvFwRules.Columns.Add("Port", 100) | Out-Null
+$lvFwRules.Columns.Add("Aktif / Nama Aturan", 245) | Out-Null
+$lvFwRules.Columns.Add("Arah", 74) | Out-Null
+$lvFwRules.Columns.Add("Protokol", 74) | Out-Null
+$lvFwRules.Columns.Add("Port", 84) | Out-Null
 $lvFwRules.Columns.Add("IP / Subnet", 230) | Out-Null
-$lvFwRules.Columns.Add("Aksi", 70) | Out-Null
+$lvFwRules.Columns.Add("Aksi", 62) | Out-Null
 $grpCustomFw.Controls.Add($lvFwRules)
 
 function New-SmallLabel {
@@ -567,56 +568,56 @@ function New-SmallLabel {
     return $l
 }
 
-New-SmallLabel $grpCustomFw 12  150 165 "Nama Aturan:" | Out-Null
-New-SmallLabel $grpCustomFw 184 150 84  "Arah:" | Out-Null
-New-SmallLabel $grpCustomFw 274 150 68  "Protokol:" | Out-Null
-New-SmallLabel $grpCustomFw 348 150 92  "Port:" | Out-Null
-New-SmallLabel $grpCustomFw 446 150 162 "IP / Subnet:" | Out-Null
-New-SmallLabel $grpCustomFw 614 150 68  "Aksi:" | Out-Null
+New-SmallLabel $grpCustomFw 12  150 148 "Nama Aturan:" | Out-Null
+New-SmallLabel $grpCustomFw 166 150 78  "Arah:" | Out-Null
+New-SmallLabel $grpCustomFw 250 150 74  "Protokol:" | Out-Null
+New-SmallLabel $grpCustomFw 330 150 76  "Port:" | Out-Null
+New-SmallLabel $grpCustomFw 412 150 136 "IP / Subnet:" | Out-Null
+New-SmallLabel $grpCustomFw 554 150 62  "Aksi:" | Out-Null
 
 $txtFwName = New-Object System.Windows.Forms.TextBox
 $txtFwName.Font = $fontNormal
 $txtFwName.Location = New-Object System.Drawing.Point(12, 168)
-$txtFwName.Size = New-Object System.Drawing.Size(166, 24)
+$txtFwName.Size = New-Object System.Drawing.Size(148, 24)
 $grpCustomFw.Controls.Add($txtFwName)
 
 $cmbFwDir = New-Object System.Windows.Forms.ComboBox
 $cmbFwDir.DropDownStyle = "DropDownList"
 $cmbFwDir.Font = $fontNormal
-$cmbFwDir.Location = New-Object System.Drawing.Point(184, 168)
-$cmbFwDir.Size = New-Object System.Drawing.Size(84, 24)
-$cmbFwDir.Items.AddRange(@("Outbound", "Inbound"))
+$cmbFwDir.Location = New-Object System.Drawing.Point(166, 168)
+$cmbFwDir.Size = New-Object System.Drawing.Size(78, 24)
+$cmbFwDir.Items.AddRange(@("Outbound", "Inbound", "Both"))
 $cmbFwDir.SelectedIndex = 0
 $grpCustomFw.Controls.Add($cmbFwDir)
 
 $cmbFwProto = New-Object System.Windows.Forms.ComboBox
 $cmbFwProto.DropDownStyle = "DropDownList"
 $cmbFwProto.Font = $fontNormal
-$cmbFwProto.Location = New-Object System.Drawing.Point(274, 168)
-$cmbFwProto.Size = New-Object System.Drawing.Size(68, 24)
-$cmbFwProto.Items.AddRange(@("TCP", "UDP", "Any"))
+$cmbFwProto.Location = New-Object System.Drawing.Point(250, 168)
+$cmbFwProto.Size = New-Object System.Drawing.Size(74, 24)
+$cmbFwProto.Items.AddRange(@("TCP", "UDP", "TCP+UDP", "ICMPv4", "Any"))
 $cmbFwProto.SelectedIndex = 0
 $grpCustomFw.Controls.Add($cmbFwProto)
 
 $txtFwPort = New-Object System.Windows.Forms.TextBox
 $txtFwPort.Font = $fontNormal
-$txtFwPort.Text = "445"
-$txtFwPort.Location = New-Object System.Drawing.Point(348, 168)
-$txtFwPort.Size = New-Object System.Drawing.Size(92, 24)
+$txtFwPort.Text = "5100"
+$txtFwPort.Location = New-Object System.Drawing.Point(330, 168)
+$txtFwPort.Size = New-Object System.Drawing.Size(76, 24)
 $grpCustomFw.Controls.Add($txtFwPort)
 
 $txtFwIp = New-Object System.Windows.Forms.TextBox
 $txtFwIp.Font = $fontNormal
 $txtFwIp.Text = "LocalSubnet"
-$txtFwIp.Location = New-Object System.Drawing.Point(446, 168)
-$txtFwIp.Size = New-Object System.Drawing.Size(162, 24)
+$txtFwIp.Location = New-Object System.Drawing.Point(412, 168)
+$txtFwIp.Size = New-Object System.Drawing.Size(136, 24)
 $grpCustomFw.Controls.Add($txtFwIp)
 
 $cmbFwAction = New-Object System.Windows.Forms.ComboBox
 $cmbFwAction.DropDownStyle = "DropDownList"
 $cmbFwAction.Font = $fontNormal
-$cmbFwAction.Location = New-Object System.Drawing.Point(614, 168)
-$cmbFwAction.Size = New-Object System.Drawing.Size(68, 24)
+$cmbFwAction.Location = New-Object System.Drawing.Point(554, 168)
+$cmbFwAction.Size = New-Object System.Drawing.Size(62, 24)
 $cmbFwAction.Items.AddRange(@("Allow", "Block"))
 $cmbFwAction.SelectedIndex = 0
 $grpCustomFw.Controls.Add($cmbFwAction)
@@ -627,9 +628,19 @@ $btnAddFwRule.Font = $fontNormal
 $btnAddFwRule.BackColor = $colorPrimary
 $btnAddFwRule.ForeColor = [System.Drawing.Color]::White
 $btnAddFwRule.FlatStyle = "Flat"
-$btnAddFwRule.Location = New-Object System.Drawing.Point(688, 166)
-$btnAddFwRule.Size = New-Object System.Drawing.Size(78, 26)
+$btnAddFwRule.Location = New-Object System.Drawing.Point(622, 166)
+$btnAddFwRule.Size = New-Object System.Drawing.Size(72, 26)
 $grpCustomFw.Controls.Add($btnAddFwRule)
+
+$btnUpdateFwRule = New-Object System.Windows.Forms.Button
+$btnUpdateFwRule.Text = "Update"
+$btnUpdateFwRule.Font = $fontNormal
+$btnUpdateFwRule.BackColor = $colorWarning
+$btnUpdateFwRule.ForeColor = [System.Drawing.Color]::White
+$btnUpdateFwRule.FlatStyle = "Flat"
+$btnUpdateFwRule.Location = New-Object System.Drawing.Point(698, 166)
+$btnUpdateFwRule.Size = New-Object System.Drawing.Size(72, 26)
+$grpCustomFw.Controls.Add($btnUpdateFwRule)
 
 $btnDelFwRule = New-Object System.Windows.Forms.Button
 $btnDelFwRule.Text = "Hapus"
@@ -637,19 +648,19 @@ $btnDelFwRule.Font = $fontNormal
 $btnDelFwRule.BackColor = $colorDanger
 $btnDelFwRule.ForeColor = [System.Drawing.Color]::White
 $btnDelFwRule.FlatStyle = "Flat"
-$btnDelFwRule.Location = New-Object System.Drawing.Point(772, 166)
-$btnDelFwRule.Size = New-Object System.Drawing.Size(72, 26)
+$btnDelFwRule.Location = New-Object System.Drawing.Point(774, 166)
+$btnDelFwRule.Size = New-Object System.Drawing.Size(70, 26)
 $grpCustomFw.Controls.Add($btnDelFwRule)
 
 $lblFwHint = New-Object System.Windows.Forms.Label
-$lblFwHint.Text = "Tips: Isi 1 IP (192.168.1.10), subnet (192.168.1.0/24), daftar koma, LocalSubnet, atau Any. Port boleh koma (80,443) atau Any."
+$lblFwHint.Text = "Tips: Centang preset yang dipakai PC ini (misal PC Lab: centang Middleware Hematologi & edit port/IP alat). Arah 'Both' = Inbound + Outbound."
 $lblFwHint.Font = $fontNormal
 $lblFwHint.ForeColor = [System.Drawing.Color]::DimGray
 $lblFwHint.Location = New-Object System.Drawing.Point(12, 200)
 $lblFwHint.Size = New-Object System.Drawing.Size(830, 20)
 $grpCustomFw.Controls.Add($lblFwHint)
 
-# GroupBox OpenSSH Editor
+# GroupBox OpenSSH Editor (Tanpa input pisah koma: CheckedListBox Role Service + 1 IP per baris)
 $grpSshEditor = New-Object System.Windows.Forms.GroupBox
 $grpSshEditor.Text = "Pengaturan OpenSSH Server (Remote Service IT)"
 $grpSshEditor.Font = $fontBold
@@ -661,46 +672,41 @@ New-SmallLabel $grpSshEditor 14  22 70  "Port SSH:" | Out-Null
 $txtSshPort = New-Object System.Windows.Forms.TextBox
 $txtSshPort.Font = $fontNormal
 $txtSshPort.Location = New-Object System.Drawing.Point(14, 40)
-$txtSshPort.Size = New-Object System.Drawing.Size(80, 24)
+$txtSshPort.Size = New-Object System.Drawing.Size(70, 24)
 $grpSshEditor.Controls.Add($txtSshPort)
 
-New-SmallLabel $grpSshEditor 108 22 280 "Allowed Users (pisah koma, misal Service):" | Out-Null
-$txtSshUsers = New-Object System.Windows.Forms.TextBox
-$txtSshUsers.Font = $fontNormal
-$txtSshUsers.Location = New-Object System.Drawing.Point(108, 40)
-$txtSshUsers.Size = New-Object System.Drawing.Size(282, 24)
-$grpSshEditor.Controls.Add($txtSshUsers)
-
-New-SmallLabel $grpSshEditor 14  72 376 "Allowed IP / Subnet Firewall SSH (pisah koma, misal LocalSubnet / 192.168.1.10):" | Out-Null
-$txtSshSources = New-Object System.Windows.Forms.TextBox
-$txtSshSources.Font = $fontNormal
-$txtSshSources.Location = New-Object System.Drawing.Point(14, 90)
-$txtSshSources.Size = New-Object System.Drawing.Size(376, 24)
-$grpSshEditor.Controls.Add($txtSshSources)
-
 $chkSshPwAuth = New-Object System.Windows.Forms.CheckBox
-$chkSshPwAuth.Text = "Izinkan Login Password (matikan jika sudah pakai SSH Key)"
+$chkSshPwAuth.Text = "Izinkan Login Password"
 $chkSshPwAuth.UseMnemonic = $false
 $chkSshPwAuth.Font = $fontNormal
-$chkSshPwAuth.Location = New-Object System.Drawing.Point(14, 122)
-$chkSshPwAuth.Size = New-Object System.Drawing.Size(380, 22)
+$chkSshPwAuth.Location = New-Object System.Drawing.Point(94, 41)
+$chkSshPwAuth.Size = New-Object System.Drawing.Size(170, 22)
 $grpSshEditor.Controls.Add($chkSshPwAuth)
 
-$lblSshHint = New-Object System.Windows.Forms.Label
-$lblSshHint.Text = "Akun Operator otomatis diblokir jika tidak masuk Allowed Users."
-$lblSshHint.Font = $fontNormal
-$lblSshHint.ForeColor = [System.Drawing.Color]::DimGray
-$lblSshHint.Location = New-Object System.Drawing.Point(14, 146)
-$lblSshHint.Size = New-Object System.Drawing.Size(380, 20)
-$grpSshEditor.Controls.Add($lblSshHint)
+New-SmallLabel $grpSshEditor 14  70 250 "Akun Service Diizinkan SSH (Centang):" | Out-Null
+$clbSshUsers = New-Object System.Windows.Forms.CheckedListBox
+$clbSshUsers.CheckOnClick = $true
+$clbSshUsers.Font = $fontNormal
+$clbSshUsers.Location = New-Object System.Drawing.Point(14, 88)
+$clbSshUsers.Size = New-Object System.Drawing.Size(248, 72)
+$grpSshEditor.Controls.Add($clbSshUsers)
 
-New-SmallLabel $grpSshEditor 410 22 430 "SSH Public Keys (1 key per baris, opsional untuk login tanpa password):" | Out-Null
+New-SmallLabel $grpSshEditor 276 22 238 "IP / Subnet Diizinkan (1 per baris):" | Out-Null
+$txtSshSources = New-Object System.Windows.Forms.TextBox
+$txtSshSources.Multiline = $true
+$txtSshSources.ScrollBars = "Vertical"
+$txtSshSources.Font = $fontMono
+$txtSshSources.Location = New-Object System.Drawing.Point(276, 40)
+$txtSshSources.Size = New-Object System.Drawing.Size(238, 120)
+$grpSshEditor.Controls.Add($txtSshSources)
+
+New-SmallLabel $grpSshEditor 528 22 314 "SSH Public Keys (1 key per baris, opsional):" | Out-Null
 $txtSshKeys = New-Object System.Windows.Forms.TextBox
 $txtSshKeys.Multiline = $true
 $txtSshKeys.ScrollBars = "Vertical"
 $txtSshKeys.Font = $fontMono
-$txtSshKeys.Location = New-Object System.Drawing.Point(410, 40)
-$txtSshKeys.Size = New-Object System.Drawing.Size(432, 120)
+$txtSshKeys.Location = New-Object System.Drawing.Point(528, 40)
+$txtSshKeys.Size = New-Object System.Drawing.Size(314, 120)
 $grpSshEditor.Controls.Add($txtSshKeys)
 
 $btnSaveNetLocal = New-Object System.Windows.Forms.Button
@@ -1178,30 +1184,36 @@ function Populate-GuiFromConfig {
         $txtChromeExtAllow.Text = ($script:Config.chrome_policy.extension_allowlist -join "`r`n")
     }
 
-    # Isi ListView Custom Firewall Rules
+    # Isi ListView Firewall Rules (dengan Checkbox Aktif/Nonaktif per preset)
     $lvFwRules.Items.Clear()
     if ($null -ne $script:Config.firewall -and $null -ne $script:Config.firewall.custom_rules) {
         foreach ($cr in @($script:Config.firewall.custom_rules)) {
             if ($null -eq $cr) { continue }
             $it = New-Object System.Windows.Forms.ListViewItem([string]$cr.name)
+            $it.Checked = if ($null -ne $cr.enabled) { [bool]$cr.enabled } else { $true }
             $it.SubItems.Add([string]$cr.direction) | Out-Null
             $it.SubItems.Add([string]$cr.protocol) | Out-Null
             $it.SubItems.Add([string]$cr.port) | Out-Null
             $it.SubItems.Add([string]$cr.remote_ip) | Out-Null
             $it.SubItems.Add([string]$cr.action) | Out-Null
+            if ([string]$cr.action -ieq "Block") {
+                $it.ForeColor = [System.Drawing.Color]::DarkRed
+            } elseif (-not $it.Checked) {
+                $it.ForeColor = [System.Drawing.Color]::DimGray
+            }
             $lvFwRules.Items.Add($it) | Out-Null
         }
     }
 
-    # Isi editor OpenSSH Server
+    # Isi editor OpenSSH Server (CheckedListBox khusus Role Service + IP 1 per baris)
     if ($null -ne $script:Config.openssh_server) {
         $sshCfg = $script:Config.openssh_server
         $txtSshPort.Text = if ($null -ne $sshCfg.port) { [string]$sshCfg.port } else { "22" }
-        $txtSshUsers.Text = if ($null -ne $sshCfg.allowed_users) { (@($sshCfg.allowed_users) -join ", ") } else { "Service" }
-        $txtSshSources.Text = if ($null -ne $sshCfg.allowed_sources) { (@($sshCfg.allowed_sources) -join ", ") } else { "LocalSubnet" }
+        $txtSshSources.Text = if ($null -ne $sshCfg.allowed_sources) { (@($sshCfg.allowed_sources) -join "`r`n") } else { "LocalSubnet" }
         $chkSshPwAuth.Checked = if ($null -ne $sshCfg.allow_password_auth) { [bool]$sshCfg.allow_password_auth } else { $true }
         $txtSshKeys.Text = if ($null -ne $sshCfg.authorized_public_keys) { (@($sshCfg.authorized_public_keys) -join "`r`n") } else { "" }
     }
+    Populate-SshAllowedUsersList
 
     # Isi ListView whitelist aplikasi
     $lvApps.Items.Clear()
@@ -1524,6 +1536,49 @@ function Show-AccountPasswordDialog {
     return $res
 }
 
+function Populate-SshAllowedUsersList {
+    $clbSshUsers.Items.Clear()
+
+    $configured = @()
+    if ($null -ne $script:Config.openssh_server -and $null -ne $script:Config.openssh_server.allowed_users) {
+        $configured = @($script:Config.openssh_server.allowed_users | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() -ne "" })
+    }
+    if ($configured.Count -eq 0) { $configured = @("Service") }
+
+    # Opsi A (Paling Aman): Hanya tampilkan akun ber-Role Service (plus default Service jika masih Draft)
+    $candidates = New-Object System.Collections.ArrayList
+    $seen = @{}
+    $addCand = {
+        param([string]$uName)
+        if ([string]::IsNullOrWhiteSpace($uName)) { return }
+        $low = $uName.Trim().ToLower()
+        if (-not $seen.ContainsKey($low)) {
+            $seen[$low] = $true
+            [void]$candidates.Add($uName.Trim())
+        }
+    }
+
+    if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
+        & $addCand ([string]$script:Config.admin_account.username)
+    }
+    foreach ($u in (Get-LocalUsersDetailed -ExcludeBuiltIn)) {
+        if ($u.IsAdmin) {
+            & $addCand $u.Name
+        }
+    }
+    foreach ($cu in $configured) {
+        & $addCand $cu
+    }
+
+    foreach ($name in $candidates) {
+        $isChecked = $false
+        foreach ($cu in $configured) {
+            if ($cu -ieq $name) { $isChecked = $true; break }
+        }
+        [void]$clbSshUsers.Items.Add($name, $isChecked)
+    }
+}
+
 function Populate-UsersListView {
     $lvUsers.Items.Clear()
     # Akun bawaan sistem Windows (Administrator, Guest, DefaultAccount, WDAGUtilityAccount) disembunyikan permanen
@@ -1706,6 +1761,7 @@ function Sync-GuiFromLiveState {
     }
 
     Populate-UsersListView
+    Populate-SshAllowedUsersList
     Refresh-SnapshotsDropdown
 }
 
@@ -1774,6 +1830,7 @@ function Set-ButtonsEnabled {
     $btnSaveChrome.Enabled      = $Enabled
     $btnPullChromeLive.Enabled  = $Enabled
     $btnAddFwRule.Enabled       = $Enabled
+    $btnUpdateFwRule.Enabled    = $Enabled
     $btnDelFwRule.Enabled       = $Enabled
     $btnSaveNetLocal.Enabled    = $Enabled
     $btnApplyFwSsh.Enabled      = $Enabled
@@ -1820,6 +1877,7 @@ $btnRefresh.Add_Click({
         $script:SysInfo.PrimaryIp, $script:SysInfo.PrimaryMac)
     Update-DashboardStatus
     Populate-UsersListView
+    Populate-SshAllowedUsersList
     Refresh-SnapshotsDropdown
 })
 
@@ -2605,7 +2663,7 @@ function Sync-NetTabToConfig {
             port      = $it.SubItems[3].Text
             remote_ip = $it.SubItems[4].Text
             action    = $it.SubItems[5].Text
-            enabled   = $true
+            enabled   = [bool]$it.Checked
         }
     }
     $script:Config.firewall | Add-Member -MemberType NoteProperty -Name "custom_rules" -Value @($rules) -Force
@@ -2615,10 +2673,14 @@ function Sync-NetTabToConfig {
     if ([int]::TryParse($txtSshPort.Text.Trim(), [ref]$parsedPort) -and $parsedPort -ge 1 -and $parsedPort -le 65535) {
         $sshPortNum = $parsedPort
     }
-    $sshUsers = @($txtSshUsers.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    $sshUsers = @()
+    foreach ($checkedItem in $clbSshUsers.CheckedItems) {
+        $uStr = [string]$checkedItem
+        if ($uStr.Trim() -ne "") { $sshUsers += $uStr.Trim() }
+    }
     if ($sshUsers.Count -eq 0) { $sshUsers = @("Service") }
 
-    $sshSources = @($txtSshSources.Text -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+    $sshSources = @($txtSshSources.Text -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
     if ($sshSources.Count -eq 0) { $sshSources = @("LocalSubnet") }
 
     $sshKeys = @($txtSshKeys.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" -and $_ -notmatch "^#" })
@@ -2641,11 +2703,26 @@ function Sync-NetTabToConfig {
     }
 }
 
-# Tambah aturan Custom Firewall ke ListView
+# Klik baris Firewall -> isi otomatis ke kotak editor agar mudah diubah Port/IP
+$lvFwRules.Add_SelectedIndexChanged({
+    if ($lvFwRules.SelectedItems.Count -eq 0) { return }
+    $sel = $lvFwRules.SelectedItems[0]
+    $txtFwName.Text = $sel.SubItems[0].Text
+    $cmbFwDir.SelectedItem = $sel.SubItems[1].Text
+    if ($cmbFwDir.SelectedIndex -lt 0) { $cmbFwDir.SelectedIndex = 0 }
+    $cmbFwProto.SelectedItem = $sel.SubItems[2].Text
+    if ($cmbFwProto.SelectedIndex -lt 0) { $cmbFwProto.SelectedIndex = 0 }
+    $txtFwPort.Text = $sel.SubItems[3].Text
+    $txtFwIp.Text   = $sel.SubItems[4].Text
+    $cmbFwAction.SelectedItem = $sel.SubItems[5].Text
+    if ($cmbFwAction.SelectedIndex -lt 0) { $cmbFwAction.SelectedIndex = 0 }
+})
+
+# Tambah aturan Firewall baru ke ListView (langsung tercentang Aktif)
 $btnAddFwRule.Add_Click({
     $rName = $txtFwName.Text.Trim()
     if ($rName -eq "") {
-        [System.Windows.Forms.MessageBox]::Show("Masukkan Nama Aturan terlebih dahulu (misal: Server Ubuntu SMB).", "Validasi", "OK", "Warning") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Masukkan Nama Aturan terlebih dahulu (misal: Middleware Alat Lab).", "Validasi", "OK", "Warning") | Out-Null
         return
     }
     $rPort = $txtFwPort.Text.Trim()
@@ -2654,14 +2731,46 @@ $btnAddFwRule.Add_Click({
     if ($rIp -eq "") { $rIp = "Any" }
 
     $it = New-Object System.Windows.Forms.ListViewItem($rName)
+    $it.Checked = $true
     $it.SubItems.Add($cmbFwDir.SelectedItem.ToString()) | Out-Null
     $it.SubItems.Add($cmbFwProto.SelectedItem.ToString()) | Out-Null
     $it.SubItems.Add($rPort) | Out-Null
     $it.SubItems.Add($rIp) | Out-Null
     $it.SubItems.Add($cmbFwAction.SelectedItem.ToString()) | Out-Null
+    if ($cmbFwAction.SelectedItem.ToString() -ieq "Block") { $it.ForeColor = [System.Drawing.Color]::DarkRed }
     $lvFwRules.Items.Add($it) | Out-Null
 
     $txtFwName.Text = ""
+})
+
+# Update baris Firewall terpilih langsung di tempat (ubah port/IP tanpa hapus-tambah)
+$btnUpdateFwRule.Add_Click({
+    if ($lvFwRules.SelectedItems.Count -eq 0) {
+        [System.Windows.Forms.MessageBox]::Show("Pilih salah satu baris aturan Firewall pada daftar untuk diubah.", "Informasi", "OK", "Information") | Out-Null
+        return
+    }
+    $rName = $txtFwName.Text.Trim()
+    if ($rName -eq "") {
+        [System.Windows.Forms.MessageBox]::Show("Nama Aturan tidak boleh kosong.", "Validasi", "OK", "Warning") | Out-Null
+        return
+    }
+    $rPort = $txtFwPort.Text.Trim()
+    if ($rPort -eq "") { $rPort = "Any" }
+    $rIp = $txtFwIp.Text.Trim()
+    if ($rIp -eq "") { $rIp = "Any" }
+
+    $sel = $lvFwRules.SelectedItems[0]
+    $sel.SubItems[0].Text = $rName
+    $sel.SubItems[1].Text = $cmbFwDir.SelectedItem.ToString()
+    $sel.SubItems[2].Text = $cmbFwProto.SelectedItem.ToString()
+    $sel.SubItems[3].Text = $rPort
+    $sel.SubItems[4].Text = $rIp
+    $sel.SubItems[5].Text = $cmbFwAction.SelectedItem.ToString()
+    if ($cmbFwAction.SelectedItem.ToString() -ieq "Block") {
+        $sel.ForeColor = [System.Drawing.Color]::DarkRed
+    } else {
+        $sel.ForeColor = [System.Drawing.Color]::Black
+    }
 })
 
 # Hapus aturan Custom Firewall terpilih
