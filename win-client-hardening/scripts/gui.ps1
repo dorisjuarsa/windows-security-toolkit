@@ -101,7 +101,8 @@ $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.
 # ==============================================================================
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.0"
-$form.Size = New-Object System.Drawing.Size(940, 770)
+$form.ClientSize = New-Object System.Drawing.Size(1080, 740)
+$form.MinimumSize = New-Object System.Drawing.Size(960, 740)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "Sizable"
 $form.MaximizeBox = $true
@@ -113,7 +114,7 @@ $form.Font = $fontNormal
 # ==============================================================================
 $pnlHeader = New-Object System.Windows.Forms.Panel
 $pnlHeader.Location = New-Object System.Drawing.Point(0, 0)
-$pnlHeader.Size = New-Object System.Drawing.Size(940, 92)
+$pnlHeader.Size = New-Object System.Drawing.Size(1080, 92)
 $pnlHeader.BackColor = $colorHeaderBg
 $form.Controls.Add($pnlHeader)
 
@@ -130,7 +131,7 @@ $lblDeviceId = New-Object System.Windows.Forms.Label
 $lblDeviceId.Text = "ID: $($script:SysInfo.DeviceId)"
 $lblDeviceId.Font = New-Object System.Drawing.Font("Consolas", 10, [System.Drawing.FontStyle]::Bold)
 $lblDeviceId.ForeColor = [System.Drawing.Color]::FromArgb(103, 232, 249)
-$lblDeviceId.Location = New-Object System.Drawing.Point(642, 13)
+$lblDeviceId.Location = New-Object System.Drawing.Point(796, 13)
 $lblDeviceId.Size = New-Object System.Drawing.Size(185, 22)
 $lblDeviceId.TextAlign = "MiddleRight"
 $pnlHeader.Controls.Add($lblDeviceId)
@@ -142,7 +143,7 @@ $btnCopyDeviceId.BackColor = [System.Drawing.Color]::FromArgb(51, 65, 85)
 $btnCopyDeviceId.ForeColor = [System.Drawing.Color]::White
 $btnCopyDeviceId.FlatStyle = "Flat"
 $btnCopyDeviceId.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(100, 116, 139)
-$btnCopyDeviceId.Location = New-Object System.Drawing.Point(834, 11)
+$btnCopyDeviceId.Location = New-Object System.Drawing.Point(988, 11)
 $btnCopyDeviceId.Size = New-Object System.Drawing.Size(74, 24)
 $pnlHeader.Controls.Add($btnCopyDeviceId)
 
@@ -178,7 +179,7 @@ $grpStatus = New-Object System.Windows.Forms.GroupBox
 $grpStatus.Text = "Status Keamanan Komputer Saat Ini"
 $grpStatus.Font = $fontBold
 $grpStatus.Location = New-Object System.Drawing.Point(16, 98)
-$grpStatus.Size = New-Object System.Drawing.Size(892, 108)
+$grpStatus.Size = New-Object System.Drawing.Size(1048, 108)
 $grpStatus.BackColor = $colorCardBg
 $form.Controls.Add($grpStatus)
 
@@ -217,7 +218,7 @@ $lblStatConfig.Size = New-Object System.Drawing.Size(280, 20)
 # ==============================================================================
 $tabs = New-Object System.Windows.Forms.TabControl
 $tabs.Location = New-Object System.Drawing.Point(16, 212)
-$tabs.Size = New-Object System.Drawing.Size(892, 504)
+$tabs.Size = New-Object System.Drawing.Size(1048, 518)
 $tabs.Font = $fontNormal
 $form.Controls.Add($tabs)
 
@@ -245,6 +246,12 @@ $tabs.TabPages.Add($tabApps)
 $tabs.TabPages.Add($tabRestore)
 $tabs.TabPages.Add($tabLogs)
 
+# Penting di WinForms: set ukuran awal setiap TabPage sebelum Anchor Bottom dipasang,
+# agar tab yang belum pernah diklik tidak menggeser tombol bawah keluar layar saat dibuka pertama kali
+foreach ($tp in @($tabMain, $tabUsers, $tabUsbChr, $tabNet, $tabApps, $tabRestore, $tabLogs)) {
+    $tp.Size = New-Object System.Drawing.Size(1040, 492)
+}
+
 # ==============================================================================
 # TAB 1: HARDENING UTAMA
 # ==============================================================================
@@ -252,7 +259,7 @@ $grpModules = New-Object System.Windows.Forms.GroupBox
 $grpModules.Text = "Modul Keamanan (Centang = Diterapkan saat Klik 'Terapkan Perubahan' | Tag [...] = Status PC Saat Ini)"
 $grpModules.Font = $fontBold
 $grpModules.Location = New-Object System.Drawing.Point(14, 14)
-$grpModules.Size = New-Object System.Drawing.Size(856, 318)
+$grpModules.Size = New-Object System.Drawing.Size(1012, 318)
 $tabMain.Controls.Add($grpModules)
 
 function New-ModuleCheckbox {
@@ -263,7 +270,7 @@ function New-ModuleCheckbox {
     $cb.Font = $fontNormal
     $cb.Checked = $Checked
     $cb.Location = New-Object System.Drawing.Point($X, $Y)
-    $cb.Size = New-Object System.Drawing.Size(810, 24)
+    $cb.Size = New-Object System.Drawing.Size(968, 24)
     $grpModules.Controls.Add($cb)
     return $cb
 }
@@ -276,14 +283,14 @@ $chkOffice     = New-ModuleCheckbox -X 18 -Y 118 -Text "4. Keamanan Macro & Prot
 $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA + Whitelist (Accurate, Office 2021, AnyDesk)" -Checked ([bool]$m.enable_defender_cfa)
 $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blokir SMB 445 Inbound, Izinkan Accurate 3050 & AnyDesk 7070)" -Checked ([bool]$m.enable_firewall_hardening)
 $chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & HP/MTP (Mouse/Keyboard Aman) -> Target:" -Checked ([bool]$m.enable_usb_control)
-$chkUsb.Size   = New-Object System.Drawing.Size(540, 24)
+$chkUsb.Size   = New-Object System.Drawing.Size(680, 24)
 $chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Chrome & Edge (Strict Whitelist-Only: blokir '*' diluar Allowlist)" -Checked ([bool]$m.enable_chrome_policy)
 $chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Service IT via SSH - Hanya Service & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
 
 $cmbUsbModeMain = New-Object System.Windows.Forms.ComboBox
 $cmbUsbModeMain.DropDownStyle = "DropDownList"
-$cmbUsbModeMain.Location = New-Object System.Drawing.Point(568, 208)
-$cmbUsbModeMain.Size = New-Object System.Drawing.Size(260, 24)
+$cmbUsbModeMain.Location = New-Object System.Drawing.Point(724, 208)
+$cmbUsbModeMain.Size = New-Object System.Drawing.Size(264, 24)
 $cmbUsbModeMain.Items.AddRange(@("Disable", "ReadOnly", "Enable"))
 $cmbUsbModeMain.SelectedItem = $script:Config.usb_storage.mode
 if ($cmbUsbModeMain.SelectedIndex -lt 0) { $cmbUsbModeMain.SelectedIndex = 0 }
@@ -384,29 +391,29 @@ $lblNoteMain.Size = New-Object System.Drawing.Size(850, 22)
 $tabMain.Controls.Add($lblNoteMain)
 
 # ==============================================================================
-# TAB USB & CHROME (USB: CHECKBOX STATE | BROWSER: STRICT WHITELIST-ONLY)
+# TAB USB & CHROME (USB: CHECKBOX STATE | BROWSER: TABEL 1 KOLOM WHITELIST-ONLY)
 # ==============================================================================
 $grpUsbQuick = New-Object System.Windows.Forms.GroupBox
 $grpUsbQuick.Text = "Kontrol USB Storage & Transfer File HP/MTP (Sinkron dengan Status PC)"
 $grpUsbQuick.Font = $fontBold
-$grpUsbQuick.Location = New-Object System.Drawing.Point(14, 12)
-$grpUsbQuick.Size = New-Object System.Drawing.Size(856, 134)
+$grpUsbQuick.Location = New-Object System.Drawing.Point(14, 10)
+$grpUsbQuick.Size = New-Object System.Drawing.Size(1012, 126)
 $tabUsbChr.Controls.Add($grpUsbQuick)
 
 $chkUsbBlock = New-Object System.Windows.Forms.CheckBox
 $chkUsbBlock.Text = "Blokir USB Storage (Flashdisk / HDD Eksternal)"
 $chkUsbBlock.UseMnemonic = $false
 $chkUsbBlock.Font = $fontBold
-$chkUsbBlock.Location = New-Object System.Drawing.Point(18, 26)
-$chkUsbBlock.Size = New-Object System.Drawing.Size(440, 22)
+$chkUsbBlock.Location = New-Object System.Drawing.Point(18, 24)
+$chkUsbBlock.Size = New-Object System.Drawing.Size(480, 22)
 $grpUsbQuick.Controls.Add($chkUsbBlock)
 
 $chkUsbReadOnly = New-Object System.Windows.Forms.CheckBox
 $chkUsbReadOnly.Text = "Izinkan Hanya Baca saja (Read-Only / tetap blokir copy data keluar)"
 $chkUsbReadOnly.UseMnemonic = $false
 $chkUsbReadOnly.Font = $fontNormal
-$chkUsbReadOnly.Location = New-Object System.Drawing.Point(42, 52)
-$chkUsbReadOnly.Size = New-Object System.Drawing.Size(460, 22)
+$chkUsbReadOnly.Location = New-Object System.Drawing.Point(42, 48)
+$chkUsbReadOnly.Size = New-Object System.Drawing.Size(500, 22)
 $grpUsbQuick.Controls.Add($chkUsbReadOnly)
 
 $chkUsbBlockMtp = New-Object System.Windows.Forms.CheckBox
@@ -414,8 +421,8 @@ $chkUsbBlockMtp.Text = "Blokir Transfer File HP via Kabel USB (MTP/WPD - Charge 
 $chkUsbBlockMtp.UseMnemonic = $false
 $chkUsbBlockMtp.Font = $fontNormal
 $chkUsbBlockMtp.Checked = $true
-$chkUsbBlockMtp.Location = New-Object System.Drawing.Point(18, 78)
-$chkUsbBlockMtp.Size = New-Object System.Drawing.Size(480, 22)
+$chkUsbBlockMtp.Location = New-Object System.Drawing.Point(18, 72)
+$chkUsbBlockMtp.Size = New-Object System.Drawing.Size(520, 22)
 $grpUsbQuick.Controls.Add($chkUsbBlockMtp)
 
 $lblUsbLiveBadge = New-Object System.Windows.Forms.Label
@@ -424,8 +431,8 @@ $lblUsbLiveBadge.Font = $fontBold
 $lblUsbLiveBadge.TextAlign = "MiddleCenter"
 $lblUsbLiveBadge.BorderStyle = "FixedSingle"
 $lblUsbLiveBadge.BackColor = [System.Drawing.Color]::FromArgb(241, 245, 249)
-$lblUsbLiveBadge.Location = New-Object System.Drawing.Point(550, 24)
-$lblUsbLiveBadge.Size = New-Object System.Drawing.Size(286, 30)
+$lblUsbLiveBadge.Location = New-Object System.Drawing.Point(706, 22)
+$lblUsbLiveBadge.Size = New-Object System.Drawing.Size(288, 30)
 $grpUsbQuick.Controls.Add($lblUsbLiveBadge)
 
 $btnApplyUsb = New-Object System.Windows.Forms.Button
@@ -434,71 +441,129 @@ $btnApplyUsb.Font = $fontBold
 $btnApplyUsb.BackColor = $colorPrimary
 $btnApplyUsb.ForeColor = [System.Drawing.Color]::White
 $btnApplyUsb.FlatStyle = "Flat"
-$btnApplyUsb.Location = New-Object System.Drawing.Point(550, 62)
-$btnApplyUsb.Size = New-Object System.Drawing.Size(286, 38)
+$btnApplyUsb.Location = New-Object System.Drawing.Point(706, 58)
+$btnApplyUsb.Size = New-Object System.Drawing.Size(288, 36)
 $grpUsbQuick.Controls.Add($btnApplyUsb)
 
 $lblUsbNote = New-Object System.Windows.Forms.Label
 $lblUsbNote.Text = "Aman: Hanya memengaruhi USB Mass Storage & MTP. Keyboard, mouse, printer, dan barcode scanner USB tetap normal."
 $lblUsbNote.Font = $fontNormal
 $lblUsbNote.ForeColor = [System.Drawing.Color]::DimGray
-$lblUsbNote.Location = New-Object System.Drawing.Point(18, 106)
-$lblUsbNote.Size = New-Object System.Drawing.Size(820, 20)
+$lblUsbNote.Location = New-Object System.Drawing.Point(18, 100)
+$lblUsbNote.Size = New-Object System.Drawing.Size(960, 20)
 $grpUsbQuick.Controls.Add($lblUsbNote)
 
-# GroupBox Google Chrome & Edge Policy Editor (STRICT WHITELIST-ONLY)
+# GroupBox Google Chrome & Edge Policy Editor (STRICT WHITELIST-ONLY - TABEL 1 KOLOM TANPA TEXTAREA)
 $grpChromeQuick = New-Object System.Windows.Forms.GroupBox
 $grpChromeQuick.Text = "Kebijakan Browser Google Chrome & Microsoft Edge (Strict Whitelist-Only)"
 $grpChromeQuick.Font = $fontBold
-$grpChromeQuick.Location = New-Object System.Drawing.Point(14, 154)
-$grpChromeQuick.Size = New-Object System.Drawing.Size(856, 304)
+$grpChromeQuick.Location = New-Object System.Drawing.Point(14, 142)
+$grpChromeQuick.Size = New-Object System.Drawing.Size(1012, 336)
 $tabUsbChr.Controls.Add($grpChromeQuick)
 
 $lblChromeModeBanner = New-Object System.Windows.Forms.Label
-$lblChromeModeBanner.Text = "Mode Ketat Aktif: SEMUA situs internet ('*') diblokir otomatis. HANYA domain di URL Allowlist yang dapat dibuka oleh pengguna."
+$lblChromeModeBanner.Text = "Mode Ketat Aktif: SEMUA situs internet ('*') diblokir otomatis. HANYA domain di tabel URL Allowlist yang dapat dibuka oleh pengguna."
 $lblChromeModeBanner.Font = $fontNormal
 $lblChromeModeBanner.ForeColor = [System.Drawing.Color]::FromArgb(15, 118, 110)
 $lblChromeModeBanner.Location = New-Object System.Drawing.Point(18, 22)
-$lblChromeModeBanner.Size = New-Object System.Drawing.Size(820, 20)
+$lblChromeModeBanner.Size = New-Object System.Drawing.Size(970, 20)
 $grpChromeQuick.Controls.Add($lblChromeModeBanner)
 
+# Kiri: URL Allowlist (Input + Tambah/Hapus + Tabel 1 Kolom)
 $lblAllowUrl = New-Object System.Windows.Forms.Label
-$lblAllowUrl.Text = "URL Allowlist (Situs Diizinkan - 1 domain per baris):"
+$lblAllowUrl.Text = "URL Allowlist (Situs Diizinkan - ketik domain lalu Enter / '+ Tambah'):"
 $lblAllowUrl.Font = $fontBold
-$lblAllowUrl.Location = New-Object System.Drawing.Point(18, 46)
-$lblAllowUrl.Size = New-Object System.Drawing.Size(490, 18)
+$lblAllowUrl.Location = New-Object System.Drawing.Point(18, 44)
+$lblAllowUrl.Size = New-Object System.Drawing.Size(530, 18)
 $grpChromeQuick.Controls.Add($lblAllowUrl)
 
-$txtChromeAllow = New-Object System.Windows.Forms.TextBox
-$txtChromeAllow.Multiline = $true
-$txtChromeAllow.ScrollBars = "Vertical"
-$txtChromeAllow.Font = $fontMono
-$txtChromeAllow.Location = New-Object System.Drawing.Point(18, 66)
-$txtChromeAllow.Size = New-Object System.Drawing.Size(500, 178)
-$grpChromeQuick.Controls.Add($txtChromeAllow)
+$txtChromeUrlInput = New-Object System.Windows.Forms.TextBox
+$txtChromeUrlInput.Font = $fontMono
+$txtChromeUrlInput.Location = New-Object System.Drawing.Point(18, 64)
+$txtChromeUrlInput.Size = New-Object System.Drawing.Size(378, 24)
+$grpChromeQuick.Controls.Add($txtChromeUrlInput)
 
+$btnChromeUrlAdd = New-Object System.Windows.Forms.Button
+$btnChromeUrlAdd.Text = "+ Tambah"
+$btnChromeUrlAdd.Font = $fontNormal
+$btnChromeUrlAdd.BackColor = $colorPrimary
+$btnChromeUrlAdd.ForeColor = [System.Drawing.Color]::White
+$btnChromeUrlAdd.FlatStyle = "Flat"
+$btnChromeUrlAdd.Location = New-Object System.Drawing.Point(402, 63)
+$btnChromeUrlAdd.Size = New-Object System.Drawing.Size(76, 26)
+$grpChromeQuick.Controls.Add($btnChromeUrlAdd)
+
+$btnChromeUrlDel = New-Object System.Windows.Forms.Button
+$btnChromeUrlDel.Text = "Hapus"
+$btnChromeUrlDel.Font = $fontNormal
+$btnChromeUrlDel.BackColor = $colorDanger
+$btnChromeUrlDel.ForeColor = [System.Drawing.Color]::White
+$btnChromeUrlDel.FlatStyle = "Flat"
+$btnChromeUrlDel.Location = New-Object System.Drawing.Point(484, 63)
+$btnChromeUrlDel.Size = New-Object System.Drawing.Size(64, 26)
+$grpChromeQuick.Controls.Add($btnChromeUrlDel)
+
+$lvChromeAllow = New-Object System.Windows.Forms.ListView
+$lvChromeAllow.View = "Details"
+$lvChromeAllow.FullRowSelect = $true
+$lvChromeAllow.GridLines = $true
+$lvChromeAllow.Font = $fontMono
+$lvChromeAllow.Location = New-Object System.Drawing.Point(18, 94)
+$lvChromeAllow.Size = New-Object System.Drawing.Size(530, 184)
+$lvChromeAllow.Columns.Add("Domain / URL Diizinkan", 502) | Out-Null
+$grpChromeQuick.Controls.Add($lvChromeAllow)
+
+# Kanan: Extension Allowlist (Input + Tambah/Hapus + Tabel 1 Kolom)
 $lblExtAllow = New-Object System.Windows.Forms.Label
-$lblExtAllow.Text = "Extension Allowlist (ID Ekstensi - 1 ID/baris):"
+$lblExtAllow.Text = "Extension Allowlist (ID Ekstensi 32 huruf):"
 $lblExtAllow.Font = $fontBold
-$lblExtAllow.Location = New-Object System.Drawing.Point(534, 46)
-$lblExtAllow.Size = New-Object System.Drawing.Size(304, 18)
+$lblExtAllow.Location = New-Object System.Drawing.Point(568, 44)
+$lblExtAllow.Size = New-Object System.Drawing.Size(426, 18)
 $grpChromeQuick.Controls.Add($lblExtAllow)
 
-$txtChromeExtAllow = New-Object System.Windows.Forms.TextBox
-$txtChromeExtAllow.Multiline = $true
-$txtChromeExtAllow.ScrollBars = "Vertical"
-$txtChromeExtAllow.Font = $fontMono
-$txtChromeExtAllow.Location = New-Object System.Drawing.Point(534, 66)
-$txtChromeExtAllow.Size = New-Object System.Drawing.Size(304, 178)
-$grpChromeQuick.Controls.Add($txtChromeExtAllow)
+$txtChromeExtInput = New-Object System.Windows.Forms.TextBox
+$txtChromeExtInput.Font = $fontMono
+$txtChromeExtInput.Location = New-Object System.Drawing.Point(568, 64)
+$txtChromeExtInput.Size = New-Object System.Drawing.Size(274, 24)
+$grpChromeQuick.Controls.Add($txtChromeExtInput)
+
+$btnChromeExtAdd = New-Object System.Windows.Forms.Button
+$btnChromeExtAdd.Text = "+ Tambah"
+$btnChromeExtAdd.Font = $fontNormal
+$btnChromeExtAdd.BackColor = $colorPrimary
+$btnChromeExtAdd.ForeColor = [System.Drawing.Color]::White
+$btnChromeExtAdd.FlatStyle = "Flat"
+$btnChromeExtAdd.Location = New-Object System.Drawing.Point(848, 63)
+$btnChromeExtAdd.Size = New-Object System.Drawing.Size(76, 26)
+$grpChromeQuick.Controls.Add($btnChromeExtAdd)
+
+$btnChromeExtDel = New-Object System.Windows.Forms.Button
+$btnChromeExtDel.Text = "Hapus"
+$btnChromeExtDel.Font = $fontNormal
+$btnChromeExtDel.BackColor = $colorDanger
+$btnChromeExtDel.ForeColor = [System.Drawing.Color]::White
+$btnChromeExtDel.FlatStyle = "Flat"
+$btnChromeExtDel.Location = New-Object System.Drawing.Point(930, 63)
+$btnChromeExtDel.Size = New-Object System.Drawing.Size(64, 26)
+$grpChromeQuick.Controls.Add($btnChromeExtDel)
+
+$lvChromeExtAllow = New-Object System.Windows.Forms.ListView
+$lvChromeExtAllow.View = "Details"
+$lvChromeExtAllow.FullRowSelect = $true
+$lvChromeExtAllow.GridLines = $true
+$lvChromeExtAllow.Font = $fontMono
+$lvChromeExtAllow.Location = New-Object System.Drawing.Point(568, 94)
+$lvChromeExtAllow.Size = New-Object System.Drawing.Size(426, 184)
+$lvChromeExtAllow.Columns.Add("Extension ID Diizinkan", 398) | Out-Null
+$grpChromeQuick.Controls.Add($lvChromeExtAllow)
 
 $btnSaveChrome = New-Object System.Windows.Forms.Button
 $btnSaveChrome.Text = "Simpan ke config.local.json"
 $btnSaveChrome.BackColor = $colorSecondary
 $btnSaveChrome.ForeColor = [System.Drawing.Color]::White
 $btnSaveChrome.FlatStyle = "Flat"
-$btnSaveChrome.Location = New-Object System.Drawing.Point(18, 254)
-$btnSaveChrome.Size = New-Object System.Drawing.Size(205, 36)
+$btnSaveChrome.Location = New-Object System.Drawing.Point(18, 288)
+$btnSaveChrome.Size = New-Object System.Drawing.Size(210, 36)
 $grpChromeQuick.Controls.Add($btnSaveChrome)
 
 $btnApplyChrome = New-Object System.Windows.Forms.Button
@@ -507,8 +572,8 @@ $btnApplyChrome.Font = $fontBold
 $btnApplyChrome.BackColor = $colorPrimary
 $btnApplyChrome.ForeColor = [System.Drawing.Color]::White
 $btnApplyChrome.FlatStyle = "Flat"
-$btnApplyChrome.Location = New-Object System.Drawing.Point(234, 254)
-$btnApplyChrome.Size = New-Object System.Drawing.Size(210, 36)
+$btnApplyChrome.Location = New-Object System.Drawing.Point(238, 288)
+$btnApplyChrome.Size = New-Object System.Drawing.Size(215, 36)
 $grpChromeQuick.Controls.Add($btnApplyChrome)
 
 $btnRevertChrome = New-Object System.Windows.Forms.Button
@@ -516,8 +581,8 @@ $btnRevertChrome.Text = "Hapus Kebijakan Browser"
 $btnRevertChrome.BackColor = $colorDanger
 $btnRevertChrome.ForeColor = [System.Drawing.Color]::White
 $btnRevertChrome.FlatStyle = "Flat"
-$btnRevertChrome.Location = New-Object System.Drawing.Point(456, 254)
-$btnRevertChrome.Size = New-Object System.Drawing.Size(195, 36)
+$btnRevertChrome.Location = New-Object System.Drawing.Point(463, 288)
+$btnRevertChrome.Size = New-Object System.Drawing.Size(200, 36)
 $grpChromeQuick.Controls.Add($btnRevertChrome)
 
 $btnPullChromeLive = New-Object System.Windows.Forms.Button
@@ -525,8 +590,8 @@ $btnPullChromeLive.Text = "Baca dari PC (Live)"
 $btnPullChromeLive.BackColor = [System.Drawing.Color]::FromArgb(3, 105, 161)
 $btnPullChromeLive.ForeColor = [System.Drawing.Color]::White
 $btnPullChromeLive.FlatStyle = "Flat"
-$btnPullChromeLive.Location = New-Object System.Drawing.Point(664, 254)
-$btnPullChromeLive.Size = New-Object System.Drawing.Size(174, 36)
+$btnPullChromeLive.Location = New-Object System.Drawing.Point(673, 288)
+$btnPullChromeLive.Size = New-Object System.Drawing.Size(180, 36)
 $grpChromeQuick.Controls.Add($btnPullChromeLive)
 
 # ==============================================================================
@@ -536,7 +601,7 @@ $grpCustomFw = New-Object System.Windows.Forms.GroupBox
 $grpCustomFw.Text = "Aturan Firewall (Centang = Aktif | Review Tabel | Tambah / Edit via Jendela Form)"
 $grpCustomFw.Font = $fontBold
 $grpCustomFw.Location = New-Object System.Drawing.Point(14, 10)
-$grpCustomFw.Size = New-Object System.Drawing.Size(856, 230)
+$grpCustomFw.Size = New-Object System.Drawing.Size(1012, 232)
 $tabNet.Controls.Add($grpCustomFw)
 
 $lvFwRules = New-Object System.Windows.Forms.ListView
@@ -546,13 +611,13 @@ $lvFwRules.FullRowSelect = $true
 $lvFwRules.GridLines = $true
 $lvFwRules.Font = $fontNormal
 $lvFwRules.Location = New-Object System.Drawing.Point(12, 22)
-$lvFwRules.Size = New-Object System.Drawing.Size(832, 152)
-$lvFwRules.Columns.Add("Aktif / Nama Aturan", 245) | Out-Null
-$lvFwRules.Columns.Add("Arah", 74) | Out-Null
-$lvFwRules.Columns.Add("Protokol", 74) | Out-Null
-$lvFwRules.Columns.Add("Port", 84) | Out-Null
-$lvFwRules.Columns.Add("IP / Subnet", 230) | Out-Null
-$lvFwRules.Columns.Add("Aksi", 62) | Out-Null
+$lvFwRules.Size = New-Object System.Drawing.Size(988, 152)
+$lvFwRules.Columns.Add("Aktif / Nama Aturan", 290) | Out-Null
+$lvFwRules.Columns.Add("Arah", 85) | Out-Null
+$lvFwRules.Columns.Add("Protokol", 85) | Out-Null
+$lvFwRules.Columns.Add("Port", 105) | Out-Null
+$lvFwRules.Columns.Add("IP / Subnet", 320) | Out-Null
+$lvFwRules.Columns.Add("Aksi", 72) | Out-Null
 $grpCustomFw.Controls.Add($lvFwRules)
 
 function New-SmallLabel {
@@ -610,8 +675,8 @@ $grpCustomFw.Controls.Add($lblFwHint)
 $grpSshEditor = New-Object System.Windows.Forms.GroupBox
 $grpSshEditor.Text = "Pengaturan OpenSSH Server (Remote Service IT)"
 $grpSshEditor.Font = $fontBold
-$grpSshEditor.Location = New-Object System.Drawing.Point(14, 246)
-$grpSshEditor.Size = New-Object System.Drawing.Size(856, 174)
+$grpSshEditor.Location = New-Object System.Drawing.Point(14, 248)
+$grpSshEditor.Size = New-Object System.Drawing.Size(1012, 174)
 $tabNet.Controls.Add($grpSshEditor)
 
 New-SmallLabel $grpSshEditor 14  22 70  "Port SSH:" | Out-Null
@@ -673,13 +738,13 @@ $lbSshSources.Location = New-Object System.Drawing.Point(276, 68)
 $lbSshSources.Size = New-Object System.Drawing.Size(238, 92)
 $grpSshEditor.Controls.Add($lbSshSources)
 
-New-SmallLabel $grpSshEditor 528 22 314 "SSH Public Keys (1 key per baris, opsional):" | Out-Null
+New-SmallLabel $grpSshEditor 528 22 468 "SSH Public Keys (1 key per baris, opsional):" | Out-Null
 $txtSshKeys = New-Object System.Windows.Forms.TextBox
 $txtSshKeys.Multiline = $true
 $txtSshKeys.ScrollBars = "Vertical"
 $txtSshKeys.Font = $fontMono
 $txtSshKeys.Location = New-Object System.Drawing.Point(528, 40)
-$txtSshKeys.Size = New-Object System.Drawing.Size(314, 120)
+$txtSshKeys.Size = New-Object System.Drawing.Size(468, 120)
 $grpSshEditor.Controls.Add($txtSshKeys)
 
 $btnSaveNetLocal = New-Object System.Windows.Forms.Button
@@ -688,7 +753,7 @@ $btnSaveNetLocal.Font = $fontNormal
 $btnSaveNetLocal.BackColor = $colorSecondary
 $btnSaveNetLocal.ForeColor = [System.Drawing.Color]::White
 $btnSaveNetLocal.FlatStyle = "Flat"
-$btnSaveNetLocal.Location = New-Object System.Drawing.Point(14, 424)
+$btnSaveNetLocal.Location = New-Object System.Drawing.Point(14, 434)
 $btnSaveNetLocal.Size = New-Object System.Drawing.Size(215, 36)
 $tabNet.Controls.Add($btnSaveNetLocal)
 
@@ -698,7 +763,7 @@ $btnApplyFwSsh.Font = $fontBold
 $btnApplyFwSsh.BackColor = $colorPrimary
 $btnApplyFwSsh.ForeColor = [System.Drawing.Color]::White
 $btnApplyFwSsh.FlatStyle = "Flat"
-$btnApplyFwSsh.Location = New-Object System.Drawing.Point(242, 424)
+$btnApplyFwSsh.Location = New-Object System.Drawing.Point(242, 434)
 $btnApplyFwSsh.Size = New-Object System.Drawing.Size(220, 36)
 $tabNet.Controls.Add($btnApplyFwSsh)
 
@@ -708,7 +773,7 @@ $btnDisableSsh.Font = $fontNormal
 $btnDisableSsh.BackColor = $colorDanger
 $btnDisableSsh.ForeColor = [System.Drawing.Color]::White
 $btnDisableSsh.FlatStyle = "Flat"
-$btnDisableSsh.Location = New-Object System.Drawing.Point(476, 424)
+$btnDisableSsh.Location = New-Object System.Drawing.Point(476, 434)
 $btnDisableSsh.Size = New-Object System.Drawing.Size(185, 36)
 $tabNet.Controls.Add($btnDisableSsh)
 
@@ -720,23 +785,23 @@ $lvApps.View = "Details"
 $lvApps.FullRowSelect = $true
 $lvApps.GridLines = $true
 $lvApps.Location = New-Object System.Drawing.Point(14, 12)
-$lvApps.Size = New-Object System.Drawing.Size(856, 250)
-$lvApps.Columns.Add("Nama Aplikasi", 205) | Out-Null
-$lvApps.Columns.Add("Kategori", 105) | Out-Null
-$lvApps.Columns.Add("Path Executable (.exe)", 400) | Out-Null
-$lvApps.Columns.Add("Status di PC", 115) | Out-Null
+$lvApps.Size = New-Object System.Drawing.Size(1012, 260)
+$lvApps.Columns.Add("Nama Aplikasi", 230) | Out-Null
+$lvApps.Columns.Add("Kategori", 115) | Out-Null
+$lvApps.Columns.Add("Path Executable (.exe)", 510) | Out-Null
+$lvApps.Columns.Add("Status di PC", 125) | Out-Null
 $tabApps.Controls.Add($lvApps)
 
 $grpAddApp = New-Object System.Windows.Forms.GroupBox
 $grpAddApp.Text = "Tambah / Kelola Whitelist Aplikasi Tanpa Edit JSON Manual"
 $grpAddApp.Font = $fontBold
-$grpAddApp.Location = New-Object System.Drawing.Point(14, 270)
-$grpAddApp.Size = New-Object System.Drawing.Size(856, 136)
+$grpAddApp.Location = New-Object System.Drawing.Point(14, 280)
+$grpAddApp.Size = New-Object System.Drawing.Size(1012, 142)
 $tabApps.Controls.Add($grpAddApp)
 
 New-SmallLabel $grpAddApp 12  22 200 "Nama Aplikasi:" | Out-Null
 New-SmallLabel $grpAddApp 222 22 125 "Kategori:" | Out-Null
-New-SmallLabel $grpAddApp 356 22 385 "Path File Executable (.exe):" | Out-Null
+New-SmallLabel $grpAddApp 356 22 530 "Path File Executable (.exe):" | Out-Null
 
 $txtAppName = New-Object System.Windows.Forms.TextBox
 $txtAppName.Font = $fontNormal
@@ -756,7 +821,7 @@ $grpAddApp.Controls.Add($cmbAppCat)
 $txtAppPath = New-Object System.Windows.Forms.TextBox
 $txtAppPath.Font = $fontNormal
 $txtAppPath.Location = New-Object System.Drawing.Point(356, 40)
-$txtAppPath.Size = New-Object System.Drawing.Size(386, 24)
+$txtAppPath.Size = New-Object System.Drawing.Size(542, 24)
 $grpAddApp.Controls.Add($txtAppPath)
 
 $btnBrowseApp = New-Object System.Windows.Forms.Button
@@ -765,7 +830,7 @@ $btnBrowseApp.Font = $fontNormal
 $btnBrowseApp.BackColor = $colorSecondary
 $btnBrowseApp.ForeColor = [System.Drawing.Color]::White
 $btnBrowseApp.FlatStyle = "Flat"
-$btnBrowseApp.Location = New-Object System.Drawing.Point(748, 39)
+$btnBrowseApp.Location = New-Object System.Drawing.Point(904, 39)
 $btnBrowseApp.Size = New-Object System.Drawing.Size(96, 26)
 $grpAddApp.Controls.Add($btnBrowseApp)
 
@@ -793,7 +858,7 @@ $btnAddApp.Font = $fontBold
 $btnAddApp.BackColor = $colorPrimary
 $btnAddApp.ForeColor = [System.Drawing.Color]::White
 $btnAddApp.FlatStyle = "Flat"
-$btnAddApp.Location = New-Object System.Drawing.Point(536, 74)
+$btnAddApp.Location = New-Object System.Drawing.Point(692, 74)
 $btnAddApp.Size = New-Object System.Drawing.Size(156, 30)
 $grpAddApp.Controls.Add($btnAddApp)
 
@@ -803,7 +868,7 @@ $btnDelApp.Font = $fontNormal
 $btnDelApp.BackColor = $colorDanger
 $btnDelApp.ForeColor = [System.Drawing.Color]::White
 $btnDelApp.FlatStyle = "Flat"
-$btnDelApp.Location = New-Object System.Drawing.Point(700, 74)
+$btnDelApp.Location = New-Object System.Drawing.Point(856, 74)
 $btnDelApp.Size = New-Object System.Drawing.Size(144, 30)
 $grpAddApp.Controls.Add($btnDelApp)
 
@@ -811,8 +876,8 @@ $lblAppHint = New-Object System.Windows.Forms.Label
 $lblAppHint.Text = "Aplikasi di daftar ini (termasuk Drive D:\ seperti Mindray) otomatis diizinkan di Operator RestrictRun, Defender CFA & Firewall. Aplikasi luar daftar ditolak."
 $lblAppHint.Font = $fontNormal
 $lblAppHint.ForeColor = [System.Drawing.Color]::DimGray
-$lblAppHint.Location = New-Object System.Drawing.Point(12, 108)
-$lblAppHint.Size = New-Object System.Drawing.Size(830, 20)
+$lblAppHint.Location = New-Object System.Drawing.Point(12, 112)
+$lblAppHint.Size = New-Object System.Drawing.Size(980, 20)
 $grpAddApp.Controls.Add($lblAppHint)
 
 $btnSaveAppsLocal = New-Object System.Windows.Forms.Button
@@ -821,8 +886,8 @@ $btnSaveAppsLocal.Font = $fontNormal
 $btnSaveAppsLocal.BackColor = $colorSecondary
 $btnSaveAppsLocal.ForeColor = [System.Drawing.Color]::White
 $btnSaveAppsLocal.FlatStyle = "Flat"
-$btnSaveAppsLocal.Location = New-Object System.Drawing.Point(14, 418)
-$btnSaveAppsLocal.Size = New-Object System.Drawing.Size(190, 36)
+$btnSaveAppsLocal.Location = New-Object System.Drawing.Point(14, 434)
+$btnSaveAppsLocal.Size = New-Object System.Drawing.Size(195, 36)
 $tabApps.Controls.Add($btnSaveAppsLocal)
 
 $btnApplyWhitelistNow = New-Object System.Windows.Forms.Button
@@ -831,8 +896,8 @@ $btnApplyWhitelistNow.Font = $fontBold
 $btnApplyWhitelistNow.BackColor = $colorPrimary
 $btnApplyWhitelistNow.ForeColor = [System.Drawing.Color]::White
 $btnApplyWhitelistNow.FlatStyle = "Flat"
-$btnApplyWhitelistNow.Location = New-Object System.Drawing.Point(212, 418)
-$btnApplyWhitelistNow.Size = New-Object System.Drawing.Size(210, 36)
+$btnApplyWhitelistNow.Location = New-Object System.Drawing.Point(218, 434)
+$btnApplyWhitelistNow.Size = New-Object System.Drawing.Size(215, 36)
 $tabApps.Controls.Add($btnApplyWhitelistNow)
 
 $btnEditLocalConfig = New-Object System.Windows.Forms.Button
@@ -840,8 +905,8 @@ $btnEditLocalConfig.Text = "Buka config.local"
 $btnEditLocalConfig.BackColor = $colorSecondary
 $btnEditLocalConfig.ForeColor = [System.Drawing.Color]::White
 $btnEditLocalConfig.FlatStyle = "Flat"
-$btnEditLocalConfig.Location = New-Object System.Drawing.Point(430, 418)
-$btnEditLocalConfig.Size = New-Object System.Drawing.Size(135, 36)
+$btnEditLocalConfig.Location = New-Object System.Drawing.Point(442, 434)
+$btnEditLocalConfig.Size = New-Object System.Drawing.Size(140, 36)
 $tabApps.Controls.Add($btnEditLocalConfig)
 
 $btnEditConfig = New-Object System.Windows.Forms.Button
@@ -849,8 +914,8 @@ $btnEditConfig.Text = "Buka config.json"
 $btnEditConfig.BackColor = $colorSecondary
 $btnEditConfig.ForeColor = [System.Drawing.Color]::White
 $btnEditConfig.FlatStyle = "Flat"
-$btnEditConfig.Location = New-Object System.Drawing.Point(573, 418)
-$btnEditConfig.Size = New-Object System.Drawing.Size(135, 36)
+$btnEditConfig.Location = New-Object System.Drawing.Point(590, 434)
+$btnEditConfig.Size = New-Object System.Drawing.Size(140, 36)
 $tabApps.Controls.Add($btnEditConfig)
 
 $btnReloadConfig = New-Object System.Windows.Forms.Button
@@ -858,8 +923,8 @@ $btnReloadConfig.Text = "Muat Ulang"
 $btnReloadConfig.BackColor = $colorSecondary
 $btnReloadConfig.ForeColor = [System.Drawing.Color]::White
 $btnReloadConfig.FlatStyle = "Flat"
-$btnReloadConfig.Location = New-Object System.Drawing.Point(716, 418)
-$btnReloadConfig.Size = New-Object System.Drawing.Size(150, 36)
+$btnReloadConfig.Location = New-Object System.Drawing.Point(738, 434)
+$btnReloadConfig.Size = New-Object System.Drawing.Size(140, 36)
 $tabApps.Controls.Add($btnReloadConfig)
 
 # ==============================================================================
@@ -870,20 +935,20 @@ $lvUsers.View = "Details"
 $lvUsers.FullRowSelect = $true
 $lvUsers.GridLines = $true
 $lvUsers.Font = $fontNormal
-$lvUsers.Location = New-Object System.Drawing.Point(14, 14)
-$lvUsers.Size = New-Object System.Drawing.Size(856, 286)
-$lvUsers.Columns.Add("Username", 150) | Out-Null
-$lvUsers.Columns.Add("Nama Tampilan (Full Name)", 200) | Out-Null
-$lvUsers.Columns.Add("Peran", 125) | Out-Null
-$lvUsers.Columns.Add("Status", 90) | Out-Null
-$lvUsers.Columns.Add("Keterangan", 270) | Out-Null
+$lvUsers.Location = New-Object System.Drawing.Point(14, 12)
+$lvUsers.Size = New-Object System.Drawing.Size(1012, 300)
+$lvUsers.Columns.Add("Username", 170) | Out-Null
+$lvUsers.Columns.Add("Nama Tampilan (Full Name)", 230) | Out-Null
+$lvUsers.Columns.Add("Peran", 130) | Out-Null
+$lvUsers.Columns.Add("Status", 100) | Out-Null
+$lvUsers.Columns.Add("Keterangan", 350) | Out-Null
 $tabUsers.Controls.Add($lvUsers)
 
 $grpUserActions = New-Object System.Windows.Forms.GroupBox
 $grpUserActions.Text = "Aksi Manajemen User Kantor (Role: Service / Operator - Akun Bawaan Windows Disembunyikan)"
 $grpUserActions.Font = $fontBold
-$grpUserActions.Location = New-Object System.Drawing.Point(14, 310)
-$grpUserActions.Size = New-Object System.Drawing.Size(856, 148)
+$grpUserActions.Location = New-Object System.Drawing.Point(14, 322)
+$grpUserActions.Size = New-Object System.Drawing.Size(1012, 150)
 $tabUsers.Controls.Add($grpUserActions)
 
 $btnUserAdd = New-Object System.Windows.Forms.Button
@@ -971,14 +1036,14 @@ $grpSnapPrimary = New-Object System.Windows.Forms.GroupBox
 $grpSnapPrimary.Text = "Opsi Utama (Disarankan): Pulihkan ke Kondisi Sebelumnya (Exact Restore Snapshot)"
 $grpSnapPrimary.Font = $fontBold
 $grpSnapPrimary.Location = New-Object System.Drawing.Point(14, 14)
-$grpSnapPrimary.Size = New-Object System.Drawing.Size(856, 264)
+$grpSnapPrimary.Size = New-Object System.Drawing.Size(1012, 264)
 $tabRestore.Controls.Add($grpSnapPrimary)
 
 $lblSnapIntro = New-Object System.Windows.Forms.Label
 $lblSnapIntro.Text = "Setiap kali Anda menerapkan perubahan, toolkit otomatis membuat backup lengkap (Registry .reg, Windows Firewall .wfw, sshd_config, dan state Defender/ExecutionPolicy) di folder backups\. Pilih snapshot di bawah untuk memulihkan PC persis seperti sebelumnya:"
 $lblSnapIntro.Font = $fontNormal
 $lblSnapIntro.Location = New-Object System.Drawing.Point(18, 28)
-$lblSnapIntro.Size = New-Object System.Drawing.Size(820, 40)
+$lblSnapIntro.Size = New-Object System.Drawing.Size(968, 40)
 $grpSnapPrimary.Controls.Add($lblSnapIntro)
 
 $lblPickSnap = New-Object System.Windows.Forms.Label
@@ -992,7 +1057,7 @@ $cmbSnapshots = New-Object System.Windows.Forms.ComboBox
 $cmbSnapshots.DropDownStyle = "DropDownList"
 $cmbSnapshots.Font = $fontMono
 $cmbSnapshots.Location = New-Object System.Drawing.Point(18, 100)
-$cmbSnapshots.Size = New-Object System.Drawing.Size(688, 26)
+$cmbSnapshots.Size = New-Object System.Drawing.Size(844, 26)
 $grpSnapPrimary.Controls.Add($cmbSnapshots)
 
 $btnRefreshSnaps = New-Object System.Windows.Forms.Button
@@ -1001,7 +1066,7 @@ $btnRefreshSnaps.Font = $fontNormal
 $btnRefreshSnaps.BackColor = $colorSecondary
 $btnRefreshSnaps.ForeColor = [System.Drawing.Color]::White
 $btnRefreshSnaps.FlatStyle = "Flat"
-$btnRefreshSnaps.Location = New-Object System.Drawing.Point(716, 98)
+$btnRefreshSnaps.Location = New-Object System.Drawing.Point(872, 98)
 $btnRefreshSnaps.Size = New-Object System.Drawing.Size(122, 28)
 $grpSnapPrimary.Controls.Add($btnRefreshSnaps)
 
@@ -1010,7 +1075,7 @@ $lblSnapInfo.Text = "Info snapshot akan muncul di sini."
 $lblSnapInfo.Font = $fontNormal
 $lblSnapInfo.ForeColor = [System.Drawing.Color]::DimGray
 $lblSnapInfo.Location = New-Object System.Drawing.Point(18, 138)
-$lblSnapInfo.Size = New-Object System.Drawing.Size(820, 38)
+$lblSnapInfo.Size = New-Object System.Drawing.Size(968, 38)
 $grpSnapPrimary.Controls.Add($lblSnapInfo)
 
 $btnRestoreSnapshot = New-Object System.Windows.Forms.Button
@@ -1046,8 +1111,8 @@ $grpSnapPrimary.Controls.Add($btnOpenBackupsDir)
 $grpResetFactory = New-Object System.Windows.Forms.GroupBox
 $grpResetFactory.Text = "Opsi Cadangan / Darurat: Reset Total ke Default Standar Windows"
 $grpResetFactory.Font = $fontBold
-$grpResetFactory.Location = New-Object System.Drawing.Point(14, 294)
-$grpResetFactory.Size = New-Object System.Drawing.Size(856, 162)
+$grpResetFactory.Location = New-Object System.Drawing.Point(14, 290)
+$grpResetFactory.Size = New-Object System.Drawing.Size(1012, 166)
 $tabRestore.Controls.Add($grpResetFactory)
 
 $lblResetDesc = New-Object System.Windows.Forms.Label
@@ -1055,7 +1120,7 @@ $lblResetDesc.Text = "Gunakan opsi ini HANYA jika folder backups\ kosong atau An
 $lblResetDesc.Font = $fontNormal
 $lblResetDesc.ForeColor = [System.Drawing.Color]::FromArgb(127, 29, 29)
 $lblResetDesc.Location = New-Object System.Drawing.Point(18, 28)
-$lblResetDesc.Size = New-Object System.Drawing.Size(820, 52)
+$lblResetDesc.Size = New-Object System.Drawing.Size(968, 52)
 $grpResetFactory.Controls.Add($lblResetDesc)
 
 $btnRollback = New-Object System.Windows.Forms.Button
@@ -1079,7 +1144,7 @@ $rtbLog.BackColor = $colorLogBg
 $rtbLog.ForeColor = [System.Drawing.Color]::FromArgb(226, 232, 240)
 $rtbLog.Font = $fontMono
 $rtbLog.Location = New-Object System.Drawing.Point(14, 12)
-$rtbLog.Size = New-Object System.Drawing.Size(856, 396)
+$rtbLog.Size = New-Object System.Drawing.Size(1012, 412)
 $tabLogs.Controls.Add($rtbLog)
 
 $btnClearLog = New-Object System.Windows.Forms.Button
@@ -1087,7 +1152,7 @@ $btnClearLog.Text = "Bersihkan Tampilan Log"
 $btnClearLog.BackColor = $colorSecondary
 $btnClearLog.ForeColor = [System.Drawing.Color]::White
 $btnClearLog.FlatStyle = "Flat"
-$btnClearLog.Location = New-Object System.Drawing.Point(14, 418)
+$btnClearLog.Location = New-Object System.Drawing.Point(14, 434)
 $btnClearLog.Size = New-Object System.Drawing.Size(200, 36)
 $tabLogs.Controls.Add($btnClearLog)
 
@@ -1096,7 +1161,7 @@ $btnOpenLogFolder2.Text = "Buka Folder Logs"
 $btnOpenLogFolder2.BackColor = $colorPrimary
 $btnOpenLogFolder2.ForeColor = [System.Drawing.Color]::White
 $btnOpenLogFolder2.FlatStyle = "Flat"
-$btnOpenLogFolder2.Location = New-Object System.Drawing.Point(228, 418)
+$btnOpenLogFolder2.Location = New-Object System.Drawing.Point(228, 434)
 $btnOpenLogFolder2.Size = New-Object System.Drawing.Size(180, 36)
 $tabLogs.Controls.Add($btnOpenLogFolder2)
 
@@ -1127,6 +1192,34 @@ $script:GuiLogCallback = {
     [System.Windows.Forms.Application]::DoEvents()
 }
 
+function Set-SingleColListView {
+    param(
+        $ListViewCtrl,
+        [string[]]$Values
+    )
+    $ListViewCtrl.Items.Clear()
+    $seen = @{}
+    foreach ($v in @($Values)) {
+        if ([string]::IsNullOrWhiteSpace([string]$v)) { continue }
+        $clean = ([string]$v).Trim()
+        $low = $clean.ToLower()
+        if (-not $seen.ContainsKey($low)) {
+            $seen[$low] = $true
+            $ListViewCtrl.Items.Add((New-Object System.Windows.Forms.ListViewItem($clean))) | Out-Null
+        }
+    }
+}
+
+function Get-SingleColListViewValues {
+    param($ListViewCtrl)
+    $out = @()
+    foreach ($it in $ListViewCtrl.Items) {
+        $t = $it.Text.Trim()
+        if ($t -ne "") { $out += $t }
+    }
+    return $out
+}
+
 function Populate-GuiFromConfig {
     # Sinkronkan checkbox modul & dropdown dari config.json
     $mods = $script:Config.modules
@@ -1149,12 +1242,12 @@ function Populate-GuiFromConfig {
         $chkUsbBlockMtp.Checked = [bool]$script:Config.usb_storage.block_wpd_mobile_mtp
     }
 
-    # Isi daftar URL Allowlist & Extension Allowlist Browser (Strict Whitelist-Only)
+    # Isi tabel 1 kolom URL Allowlist & Extension Allowlist Browser (Strict Whitelist-Only)
     if ($null -ne $script:Config.chrome_policy.url_allowlist) {
-        $txtChromeAllow.Text = ($script:Config.chrome_policy.url_allowlist -join "`r`n")
+        Set-SingleColListView -ListViewCtrl $lvChromeAllow -Values @($script:Config.chrome_policy.url_allowlist)
     }
     if ($null -ne $script:Config.chrome_policy.extension_allowlist) {
-        $txtChromeExtAllow.Text = ($script:Config.chrome_policy.extension_allowlist -join "`r`n")
+        Set-SingleColListView -ListViewCtrl $lvChromeExtAllow -Values @($script:Config.chrome_policy.extension_allowlist)
     }
 
     # Isi ListView Firewall Rules (dengan Checkbox Aktif/Nonaktif per preset)
@@ -1659,10 +1752,10 @@ function Sync-GuiFromLiveState {
 
     if ($script:LiveState.Chrome.IsConfigured) {
         if ($script:LiveState.Chrome.UrlAllowlist.Count -gt 0) {
-            $txtChromeAllow.Text = ($script:LiveState.Chrome.UrlAllowlist -join "`r`n")
+            Set-SingleColListView -ListViewCtrl $lvChromeAllow -Values @($script:LiveState.Chrome.UrlAllowlist)
         }
         if ($script:LiveState.Chrome.ExtensionAllowlist.Count -gt 0) {
-            $txtChromeExtAllow.Text = ($script:LiveState.Chrome.ExtensionAllowlist -join "`r`n")
+            Set-SingleColListView -ListViewCtrl $lvChromeExtAllow -Values @($script:LiveState.Chrome.ExtensionAllowlist)
         }
     }
 
@@ -1815,13 +1908,13 @@ $btnLoadTemplate.Add_Click({
 
     if ($choice -eq [System.Windows.Forms.DialogResult]::Yes) {
         $cmbListApplyMode.SelectedIndex = 0
-        $curAllow = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $curExt   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        $curAllow = Get-SingleColListViewValues -ListViewCtrl $lvChromeAllow
+        $curExt   = Get-SingleColListViewValues -ListViewCtrl $lvChromeExtAllow
         Populate-GuiFromConfig
         $mergedAllow = Merge-UniqueStringLists -Existing $curAllow -Incoming @($script:Config.chrome_policy.url_allowlist)
         $mergedExt   = Merge-UniqueStringLists -Existing $curExt   -Incoming @($script:Config.chrome_policy.extension_allowlist)
-        $txtChromeAllow.Text    = ($mergedAllow -join "`r`n")
-        $txtChromeExtAllow.Text = ($mergedExt -join "`r`n")
+        Set-SingleColListView -ListViewCtrl $lvChromeAllow    -Values $mergedAllow
+        Set-SingleColListView -ListViewCtrl $lvChromeExtAllow -Values $mergedExt
     } else {
         $cmbListApplyMode.SelectedIndex = 1
         Populate-GuiFromConfig
@@ -1840,9 +1933,65 @@ $btnPullChromeLive.Add_Click({
         [System.Windows.Forms.MessageBox]::Show("Saat ini belum ada kebijakan Browser yang aktif di Registry PC.", "Info Live Browser", "OK", "Information") | Out-Null
         return
     }
-    $txtChromeAllow.Text    = ($live.Chrome.UrlAllowlist -join "`r`n")
-    $txtChromeExtAllow.Text = ($live.Chrome.ExtensionAllowlist -join "`r`n")
-    [System.Windows.Forms.MessageBox]::Show("Daftar URL Allowlist & Extension Allowlist yang sedang aktif di Registry PC berhasil ditarik ke editor.", "Berhasil", "OK", "Information") | Out-Null
+    Set-SingleColListView -ListViewCtrl $lvChromeAllow    -Values @($live.Chrome.UrlAllowlist)
+    Set-SingleColListView -ListViewCtrl $lvChromeExtAllow -Values @($live.Chrome.ExtensionAllowlist)
+    [System.Windows.Forms.MessageBox]::Show("Daftar URL Allowlist & Extension Allowlist yang sedang aktif di Registry PC berhasil ditarik ke tabel editor.", "Berhasil", "OK", "Information") | Out-Null
+})
+
+# Event tombol + Tambah / Hapus & tombol Enter pada tabel URL Allowlist & Extension Allowlist Chrome
+$addChromeUrlAction = {
+    $cand = $txtChromeUrlInput.Text.Trim()
+    if ($cand -eq "") { return }
+    # Bersihkan spasi yang tidak sengaja terketik
+    $cand = ($cand -replace "\s+", "")
+    foreach ($ex in $lvChromeAllow.Items) {
+        if ($ex.Text -ieq $cand) {
+            $txtChromeUrlInput.Text = ""
+            return
+        }
+    }
+    $lvChromeAllow.Items.Add((New-Object System.Windows.Forms.ListViewItem($cand))) | Out-Null
+    $txtChromeUrlInput.Text = ""
+    $txtChromeUrlInput.Focus()
+}
+$btnChromeUrlAdd.Add_Click($addChromeUrlAction)
+$txtChromeUrlInput.Add_KeyDown({
+    if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
+        $_.SuppressKeyPress = $true
+        & $addChromeUrlAction
+    }
+})
+$btnChromeUrlDel.Add_Click({
+    foreach ($sel in @($lvChromeAllow.SelectedItems)) {
+        $lvChromeAllow.Items.Remove($sel)
+    }
+})
+
+$addChromeExtAction = {
+    $cand = $txtChromeExtInput.Text.Trim()
+    if ($cand -eq "") { return }
+    $cand = ($cand -replace "\s+", "")
+    foreach ($ex in $lvChromeExtAllow.Items) {
+        if ($ex.Text -ieq $cand) {
+            $txtChromeExtInput.Text = ""
+            return
+        }
+    }
+    $lvChromeExtAllow.Items.Add((New-Object System.Windows.Forms.ListViewItem($cand))) | Out-Null
+    $txtChromeExtInput.Text = ""
+    $txtChromeExtInput.Focus()
+}
+$btnChromeExtAdd.Add_Click($addChromeExtAction)
+$txtChromeExtInput.Add_KeyDown({
+    if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
+        $_.SuppressKeyPress = $true
+        & $addChromeExtAction
+    }
+})
+$btnChromeExtDel.Add_Click({
+    foreach ($sel in @($lvChromeExtAllow.SelectedItems)) {
+        $lvChromeExtAllow.Items.Remove($sel)
+    }
 })
 
 # ==============================================================================
@@ -2510,8 +2659,10 @@ $btnApplyUsb.Add_Click({
 # Simpan daftar URL & Extension Allowlist Browser ke config.local.json (Strict Whitelist-Only)
 $btnSaveChrome.Add_Click({
     try {
-        $allowLines = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $extLines   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        if ($txtChromeUrlInput.Text.Trim() -ne "") { & $addChromeUrlAction }
+        if ($txtChromeExtInput.Text.Trim() -ne "") { & $addChromeExtAction }
+        $allowLines = Get-SingleColListViewValues -ListViewCtrl $lvChromeAllow
+        $extLines   = Get-SingleColListViewValues -ListViewCtrl $lvChromeExtAllow
 
         $script:Config.chrome_policy.mode                = "whitelist_only"
         $script:Config.chrome_policy.url_allowlist       = $allowLines
@@ -2985,8 +3136,10 @@ $btnApplyChrome.Add_Click({
     try {
         $isDry = $chkDryRun.Checked
         $listMode = if ($cmbListApplyMode.SelectedIndex -eq 1) { "Replace" } else { "Merge" }
-        $allowLines = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $extLines   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        if ($txtChromeUrlInput.Text.Trim() -ne "") { & $addChromeUrlAction }
+        if ($txtChromeExtInput.Text.Trim() -ne "") { & $addChromeExtAction }
+        $allowLines = Get-SingleColListViewValues -ListViewCtrl $lvChromeAllow
+        $extLines   = Get-SingleColListViewValues -ListViewCtrl $lvChromeExtAllow
         $script:Config.chrome_policy.mode                = "whitelist_only"
         $script:Config.chrome_policy.url_allowlist       = $allowLines
         $script:Config.chrome_policy.extension_allowlist = $extLines
@@ -3069,14 +3222,20 @@ $lblNoteMain.Anchor     = $aTLR
 $lvUsers.Anchor         = $aTBLR
 $grpUserActions.Anchor  = $aBLR
 
-# Tab 3: USB & Chrome
+# Tab 3: USB & Chrome (Tabel 1 Kolom + Responsif)
 $grpUsbQuick.Anchor       = $aTLR
 $lblUsbLiveBadge.Anchor   = $aTR
 $btnApplyUsb.Anchor       = $aTR
 $grpChromeQuick.Anchor    = $aTBLR
-$txtChromeAllow.Anchor    = $aTBLR
+$txtChromeUrlInput.Anchor = $aTLR
+$btnChromeUrlAdd.Anchor   = $aTR
+$btnChromeUrlDel.Anchor   = $aTR
+$lvChromeAllow.Anchor     = $aTBLR
 $lblExtAllow.Anchor       = $aTR
-$txtChromeExtAllow.Anchor = $aTBR
+$txtChromeExtInput.Anchor = $aTR
+$btnChromeExtAdd.Anchor   = $aTR
+$btnChromeExtDel.Anchor   = $aTR
+$lvChromeExtAllow.Anchor  = $aTBR
 $btnSaveChrome.Anchor     = $aBL
 $btnApplyChrome.Anchor    = $aBL
 $btnRevertChrome.Anchor   = $aBL
@@ -3119,9 +3278,8 @@ $rtbLog.Anchor            = $aTBLR
 $btnClearLog.Anchor       = $aBL
 $btnOpenLogFolder2.Anchor = $aBL
 
-# Ukuran awal yang lega (1120x770) dengan batas minimum aman & bebas Maximize / tarik pinggir
-$form.MinimumSize = New-Object System.Drawing.Size(940, 720)
-$form.Size        = New-Object System.Drawing.Size(1120, 770)
+# Catatan: ClientSize (1080x740) sudah diatur sejak awal sebelum kontrol ditambahkan
+# agar TabPage yang belum dibuka tidak mengalami pergeseran Anchor Bottom sebelum ShowDialog().
 
 # ==============================================================================
 # MUAT DATA AWAL (LIVE STATE 2-ARAH) & TAMPILKAN FORM
