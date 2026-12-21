@@ -28,27 +28,27 @@ Paket skrip *baseline security hardening* 100% **Windows PowerShell 5.1** yang m
 
 ---
 
-## 2. SOP Instalasi PC Baru Tim IT (Skenario A — Bersih 2 Akun Tanpa Sisa)
+## 2. SOP Tim IT — Penyiapan 2 Akun Bersih (`Service` & `Operator`)
 
-Agar setiap PC kantor yang baru diinstal Windows selalu bersih, seragam, dan **hanya memiliki 2 akun** (`Service` & `Operator`):
+Seluruh pembuatan dan penamaan akun dilakukan secara bersih di **Tab `Manajemen User`** (tanpa akun bawaan Windows dan tanpa baris draft semu):
 
-1. **Saat Instalasi Windows 10/11 Baru (Layar OOBE / *Who's going to use this PC?*):**
-   - Isi nama akun pertama langsung dengan: **`Service`** (password standar Tim IT).
-   - *Jangan* membuat akun atas nama pribadi teknisi agar tidak ada folder profil sisa di `C:\Users`.
-2. **Instal Aplikasi Kerja Wajib (Login sebagai `Service`):**
-   - Instal driver, printer/scanner, **Accurate**, **Office 2021**, **AnyDesk**, browser (**Google Chrome**), serta aplikasi khusus divisi (misal **Mindray Hematologi** di Drive `D:\`).
-3. **Jalankan Toolkit Hardening (Login sebagai `Service`):**
-   - Salin atau `git clone` folder `win-client-hardening` ke PC (misal `C:\windows-security-toolkit\win-client-hardening`).
-   - Klik 2x **`Run_Security_GUI.bat`** → klik **Yes** pada UAC.
-   - Jika ada aplikasi khusus divisi (misal di Drive `D:\`), buka tab **`Whitelist App`** → klik **`Browse .exe`** → **`+ Tambah ke Daftar`** → **`Simpan ke config.local.json`**.
-   - Buka tab **`Dashboard & Kontrol`** → klik **`Muat Template Kantor`** → klik **`Terapkan Perubahan`**.
-   - Karena akun `Service` sudah ada, toolkit **hanya meminta password untuk membuat akun baru `Operator`**, lalu langsung menerapkan seluruh hardening & kebijakan `Operator`.
-4. **Restart & Uji Cepat:**
-   - Pastikan built-in `Administrator` Windows tetap nonaktif.
-   - Login sebagai **`Operator`** → pastikan aplikasi kerja (Accurate, Office, Chrome situs allowlist, aplikasi Drive `D:\`) berjalan normal, sementara aplikasi di luar whitelist (misal Notepad++/game/CMD/Regedit) langsung ditolak.
-   - **Selesai!** PC siap diserahkan ke karyawan dengan kondisi bersih: hanya 2 akun (`Service` & `Operator`).
+### Jalur A — PC Baru (Install Windows dari Nol)
+1. **Saat layar OOBE Windows (*Who's going to use this PC?*):** langsung buat akun pertama bernama **`Service`** (password standar Tim IT).
+2. **Instal aplikasi kerja wajib** (login sebagai `Service`): driver, printer/scanner, **Accurate**, **Office 2021**, **AnyDesk**, **Google Chrome**, serta aplikasi divisi (misal **Mindray Hematologi** di Drive `D:\`).
+3. **Buka `Run_Security_GUI.bat`:**
+   - Buka tab **`Manajemen User`** → klik **`+ Tambah User Baru`** → buat akun **`Operator`** dengan Role **`Operator`** (password karyawan).
+   - Buka tab **`Whitelist App`** (jika ada aplikasi tambahan di Drive `D:\`, klik `Browse .exe` → `+ Tambah ke Daftar` → `Simpan ke config.local.json`).
+   - Buka tab **`Firewall & SSH`** → centang preset yang sesuai PC (misal PC Lab: centang *Middleware Alat Hematologi / LIS* dan sesuaikan port/IP alat).
+   - Buka tab **`Hardening Utama`** → klik **`Terapkan Perubahan`** → **Yes** → **Restart PC**.
 
-> **Catatan untuk PC Lama / Master Clone VirtualBox:** Jika PC terlanjur memiliki akun lama (misal akun pribadi teknisi atau `Admin`), cukup login dengan **`Service`**, buka tab **`Manajemen User`**, lalu hapus akun lama tersebut (centang opsi hapus folder `C:\Users\<nama>` bila data sudah dipindahkan).
+### Jalur B — PC Lama (OS Sudah Ada, Tanpa Install Ulang)
+1. Login dengan akun Administrator yang sudah ada sekarang → buka **`Run_Security_GUI.bat`**.
+2. Buka tab **`Manajemen User`**:
+   - **Rename** akun Administrator yang sedang dipakai menjadi **`Service`** (Nama Tampilan `Service`, Username `Service`) → *100% aman, tidak kehilangan data, folder `C:\Users` lama tetap utuh*.
+   - Klik **`+ Tambah User Baru`** → buat akun **`Operator`** dengan Role **`Operator`**.
+3. Atur tab **`Whitelist App`** & **`Firewall & SSH`** bila perlu → buka tab **`Hardening Utama`** → klik **`Terapkan Perubahan`** → **Yes** → **Restart PC**.
+
+> **Verifikasi Akhir:** Login **`Service`** → bebas install `.exe` & `.msi`. Login **`Operator`** → aplikasi kerja berjalan normal, namun install `.exe`/`.msi` di `Downloads`/`Desktop`/`AppData` ditolak Kernel SRP dan aplikasi di luar Whitelist (misal Notepad++/game/CMD/Regedit) langsung diblokir `RestrictRun`.
 
 ---
 

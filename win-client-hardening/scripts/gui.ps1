@@ -1313,38 +1313,20 @@ function Update-DashboardStatus {
         $lblStatCfa.ForeColor = [System.Drawing.Color]::DimGray
     }
 
-    # 6. Akun Kantor (Service & Operator)
-    $admName = "Service"
-    if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
-        $admName = $script:Config.admin_account.username
-    }
-    $opName = $script:Config.operator_account.username
-    $uAdm = Get-LocalUser -Name $admName -ErrorAction SilentlyContinue
-    $uOp  = Get-LocalUser -Name $opName  -ErrorAction SilentlyContinue
+    # 6. Akun Kantor (Role-Based: hitung akun aktif Role Service & Operator)
+    $allOfficeUsers = @(Get-LocalUsersDetailed -ExcludeBuiltIn)
+    $svcCount = @($allOfficeUsers | Where-Object { $_.IsAdmin -and $_.Enabled }).Count
+    $opCount  = @($allOfficeUsers | Where-Object { (-not $_.IsAdmin) -and $_.Enabled }).Count
 
-    if ($null -eq $uAdm -and $null -eq $uOp) {
-        $lblStatOperator.Text = "Belum Dibuat"
-        $lblStatOperator.ForeColor = [System.Drawing.Color]::DimGray
-    } elseif ($null -ne $uOp) {
-        $adminGrp = Get-LocalGroupNameBySid -SidString "S-1-5-32-544"
-        $members  = Get-LocalGroupMember -Group $adminGrp -ErrorAction SilentlyContinue
-        $isOpAdm = $false
-        foreach ($mem in $members) {
-            if ($mem.Name -match "(^|\\)$([regex]::Escape($opName))$") { $isOpAdm = $true }
-        }
-        if ($isOpAdm) {
-            $lblStatOperator.Text = "PERINGATAN: $opName Service!"
-            $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkRed
-        } elseif ($null -ne $uAdm) {
-            $lblStatOperator.Text = "$admName & $opName OK"
-            $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGreen
-        } else {
-            $lblStatOperator.Text = "$opName OK ($admName belum)"
-            $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGoldenrod
-        }
-    } else {
-        $lblStatOperator.Text = "$admName OK ($opName belum)"
+    if ($svcCount -ge 1 -and $opCount -ge 1) {
+        $lblStatOperator.Text = "$svcCount Service, $opCount Operator"
+        $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGreen
+    } elseif ($svcCount -ge 1) {
+        $lblStatOperator.Text = "$svcCount Service (0 Operator)"
         $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkGoldenrod
+    } else {
+        $lblStatOperator.Text = "Cek Manajemen User"
+        $lblStatOperator.ForeColor = [System.Drawing.Color]::DarkOrange
     }
 
     # 7. OpenSSH Server
@@ -1583,10 +1565,7 @@ function Populate-UsersListView {
     $lvUsers.Items.Clear()
     # Akun bawaan sistem Windows (Administrator, Guest, DefaultAccount, WDAGUtilityAccount) disembunyikan permanen
     $users = Get-LocalUsersDetailed -ExcludeBuiltIn
-    $existingNames = @{}
     foreach ($u in $users) {
-        $existingNames[$u.Name.ToLower()] = $true
-        $u | Add-Member -MemberType NoteProperty -Name "IsDraft" -Value $false -Force
         $it = New-Object System.Windows.Forms.ListViewItem($u.Name)
         $it.SubItems.Add($u.FullName) | Out-Null
         $it.SubItems.Add($u.Role) | Out-Null
@@ -1604,59 +1583,7 @@ function Populate-UsersListView {
         }
         $lvUsers.Items.Add($it) | Out-Null
     }
-
-    # Tampilkan baris Draft (Template) untuk akun Service / Operator yang belum dibuat di Windows
-    # agar teknisi bisa langsung klik 2x atau '+ Tambah User Baru' untuk membuatnya di Tab Manajemen User
-    $draftSpecs = @()
-    if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
-        $aName = [string]$script:Config.admin_account.username
-        if ($aName -ne "" -and -not $existingNames.ContainsKey($aName.ToLower())) {
-            $aFull = if ($null -ne $script:Config.admin_account.full_name -and $script:Config.admin_account.full_name -ne "") { [string]$script:Config.admin_account.full_name } else { $aName }
-            $draftSpecs += @{ Name = $aName; FullName = $aFull; Role = "Service"; IsAdmin = $true }
-        }
-    }
-    if ($null -ne $script:Config.operator_account -and $null -ne $script:Config.operator_account.username) {
-        $oName = [string]$script:Config.operator_account.username
-        if ($oName -ne "" -and -not $existingNames.ContainsKey($oName.ToLower())) {
-            $oFull = if ($null -ne $script:Config.operator_account.full_name -and $script:Config.operator_account.full_name -ne "") { [string]$script:Config.operator_account.full_name } else { $oName }
-            $draftSpecs += @{ Name = $oName; FullName = $oFull; Role = "Operator"; IsAdmin = $false }
-        }
-    }
-
-    foreach ($d in $draftSpecs) {
-        $it = New-Object System.Windows.Forms.ListViewItem($d.Name)
-        $it.SubItems.Add($d.FullName) | Out-Null
-        $it.SubItems.Add($d.Role) | Out-Null
-        $it.SubItems.Add("Draft (Template)") | Out-Null
-        $it.SubItems.Add("Klik 2x atau '+ Tambah User Baru' untuk membuat akun ini") | Out-Null
-        $it.ForeColor = [System.Drawing.Color]::SteelBlue
-        $it.Font = $fontItalic
-        $it.Tag = New-Object PSObject -Property @{
-            Name          = $d.Name
-            FullName      = $d.FullName
-            Role          = $d.Role
-            IsAdmin       = $d.IsAdmin
-            Enabled       = $false
-            IsCurrentUser = $false
-            IsBuiltIn     = $false
-            IsDraft       = $true
-        }
-        $lvUsers.Items.Add($it) | Out-Null
-    }
-}
-
-function Test-SelectedUserIsDraft {
-    param($UserObj)
-    if ($null -ne $UserObj -and $UserObj.IsDraft -eq $true) {
-        [System.Windows.Forms.MessageBox]::Show(
-            "Akun '$($UserObj.Name)' (Role: $($UserObj.Role)) masih berstatus Draft (Template) dan belum dibuat di Windows.`r`n`r`nKlik 2x pada baris Draft ini atau klik '+ Tambah User Baru' untuk membuatnya sekarang.",
-            "Akun Masih Draft (Template)",
-            "OK",
-            "Information"
-        ) | Out-Null
-        return $true
-    }
-    return $false
+    $btnUserToggle.Text = "Aktif / Nonaktifkan"
 }
 
 function Refresh-SnapshotsDropdown {
@@ -1709,12 +1636,11 @@ function Sync-GuiFromLiveState {
     # Hitung status live tiap modul untuk ditampilkan sebagai badge [...] pada label checkbox
     # Catatan UX v2.2: Checkbox tetap mempertahankan centangan target (default siap terapkan dari config.json)
     # agar teknisi di PC baru tidak bingung melihat semua checkbox kosong.
-    $admName = if ($null -ne $script:Config.admin_account) { $script:Config.admin_account.username } else { "Service" }
-    $opName  = if ($null -ne $script:Config.operator_account) { $script:Config.operator_account.username } else { "Operator" }
-    $hasAdm  = $null -ne (Get-LocalUser -Name $admName -ErrorAction SilentlyContinue)
-    $hasOp   = $null -ne (Get-LocalUser -Name $opName  -ErrorAction SilentlyContinue)
+    $allOfficeU = @(Get-LocalUsersDetailed -ExcludeBuiltIn)
+    $svcCnt = @($allOfficeU | Where-Object { $_.IsAdmin -and $_.Enabled }).Count
+    $opCnt  = @($allOfficeU | Where-Object { (-not $_.IsAdmin) -and $_.Enabled }).Count
 
-    $stAcc = if ($hasAdm -and $hasOp) { "OK: $admName & $opName" } elseif ($hasAdm) { "$opName Draft" } elseif ($hasOp) { "$admName Draft" } else { "Belum Dibuat" }
+    $stAcc = if ($svcCnt -ge 1 -and $opCnt -ge 1) { "$svcCnt Service, $opCnt Operator" } elseif ($svcCnt -ge 1) { "Belum ada Operator" } else { "Cek Manajemen User" }
     $stUac = if ($h.UacHardened) { "Aktif" } else { "Default" }
     $stRan = if ($h.WshDisabled -and $h.AutoRunDisabled) { "Aktif" } else { "Default" }
     $stOff = if ($h.OfficeMacroHardened) { "Aktif" } else { "Default" }
@@ -1890,7 +1816,7 @@ $btnScanLive.Add_Click({
     Sync-GuiFromLiveState
     Update-DashboardStatus
     [System.Windows.Forms.MessageBox]::Show(
-        "Scan Kondisi PC (Live State) selesai!`r`nStatus [...] pada seluruh modul, status USB, daftar Browser aktif, daftar User (+ Draft Template), dan Snapshot telah diperbarui sesuai kondisi nyata PC.",
+        "Scan Kondisi PC (Live State) selesai!`r`nStatus [...] pada seluruh modul, status USB, daftar Browser aktif, daftar User, dan Snapshot telah diperbarui sesuai kondisi nyata PC.",
         "Live Scan Selesai",
         "OK",
         "Information"
@@ -2018,22 +1944,18 @@ function Show-AddUserDialog {
     Update-DashboardStatus
 }
 
-$lvUsers.Add_DoubleClick({
-    if ($lvUsers.SelectedItems.Count -eq 0) { return }
+$lvUsers.Add_SelectedIndexChanged({
+    if ($lvUsers.SelectedItems.Count -eq 0) {
+        $btnUserToggle.Text = "Aktif / Nonaktifkan"
+        return
+    }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    if ($null -ne $selUser -and $selUser.IsDraft -eq $true) {
-        Show-AddUserDialog -PresetUsername $selUser.Name -PresetFullName $selUser.FullName -PresetRole $selUser.Role
+    if ($null -ne $selUser) {
+        $btnUserToggle.Text = if ($selUser.Enabled) { "Nonaktifkan User" } else { "Aktifkan User" }
     }
 })
 
 $btnUserAdd.Add_Click({
-    if ($lvUsers.SelectedItems.Count -gt 0) {
-        $selUser = $lvUsers.SelectedItems[0].Tag
-        if ($null -ne $selUser -and $selUser.IsDraft -eq $true) {
-            Show-AddUserDialog -PresetUsername $selUser.Name -PresetFullName $selUser.FullName -PresetRole $selUser.Role
-            return
-        }
-    }
     Show-AddUserDialog
 })
 
@@ -2043,7 +1965,6 @@ $btnUserRename.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    if (Test-SelectedUserIsDraft $selUser) { return }
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "Ubah Nama / Rename User: $($selUser.Name)"
     $dlg.Size = New-Object System.Drawing.Size(430, 245)
@@ -2079,6 +2000,7 @@ $btnUserRename.Add_Click({
     [void]$dlg.ShowDialog($form)
     $dlg.Dispose()
     Populate-UsersListView
+    Populate-SshAllowedUsersList
     Update-DashboardStatus
 })
 
@@ -2088,7 +2010,6 @@ $btnUserRole.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    if (Test-SelectedUserIsDraft $selUser) { return }
     $targetRole = if ($selUser.IsAdmin) { "Operator" } else { "Service" }
     $effectNote = if ($targetRole -eq "Operator") {
         "Pembatasan Role Operator (Strict App Whitelist / RestrictRun, blokir CMD & Regedit) akan otomatis diterapkan."
@@ -2119,6 +2040,7 @@ $btnUserRole.Add_Click({
     $icon = if ($r.Success) { "Information" } else { "Warning" }
     [System.Windows.Forms.MessageBox]::Show($r.Message, "Ubah Role User", "OK", $icon) | Out-Null
     Populate-UsersListView
+    Populate-SshAllowedUsersList
     Update-DashboardStatus
 })
 
@@ -2128,7 +2050,6 @@ $btnUserResetPw.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    if (Test-SelectedUserIsDraft $selUser) { return }
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "Reset Password: $($selUser.Name)"
     $dlg.Size = New-Object System.Drawing.Size(400, 210)
@@ -2169,7 +2090,6 @@ $btnUserToggle.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    if (Test-SelectedUserIsDraft $selUser) { return }
     $newState = -not $selUser.Enabled
     $actText  = if ($newState) { "MENGAKTIFKAN" } else { "MENONAKTIFKAN" }
     $ask = [System.Windows.Forms.MessageBox]::Show("Apakah Anda yakin ingin $actText akun '$($selUser.Name)'?", "Konfirmasi", "YesNo", "Question")
@@ -2188,7 +2108,6 @@ $btnUserDelete.Add_Click({
         return
     }
     $selUser = $lvUsers.SelectedItems[0].Tag
-    if (Test-SelectedUserIsDraft $selUser) { return }
 
     $dlg = New-Object System.Windows.Forms.Form
     $dlg.Text = "Konfirmasi Hapus User: $($selUser.Name)"
@@ -2237,9 +2156,13 @@ $btnUserDelete.Add_Click({
     if (-not $delState.Confirmed) { return }
 
     $r = Remove-ManagedLocalUser -Username $selUser.Name -RemoveProfile:$delState.RemoveProfile -Callback $script:GuiLogCallback
+    if ($r.Success) {
+        try { Sync-OperatorProfileSrpRules -Config $script:Config -Callback $script:GuiLogCallback } catch {}
+    }
     $icon = if ($r.Success) { "Information" } else { "Warning" }
     [System.Windows.Forms.MessageBox]::Show($r.Message, "Hapus User", "OK", $icon) | Out-Null
     Populate-UsersListView
+    Populate-SshAllowedUsersList
     Update-DashboardStatus
 })
 

@@ -32,7 +32,7 @@
     "description": "Akun Service (Administrator penuh)",
     "password_never_expires": true,
     "user_cannot_change_password": false,
-    "_keterangan_password": "Pembuatan akun Service & Operator dilakukan sadar di Tab Manajemen User (Draft Template klik 2x / Tambah User). Tidak ada password di config.json/Git."
+    "_keterangan_password": "Pembuatan/kelola akun Service & Operator dilakukan bersih di Tab Manajemen User (+ Tambah User Baru / Rename). Tidak ada password di config.json/Git."
   },
   "operator_account": {
     "ensure_operator_user_exists": false,
