@@ -1,0 +1,25 @@
+# Changelog — Windows 10/11 Client Security Hardening Toolkit
+
+Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim IT selalu mengetahui perbaikan keamanan dan fitur terbaru sebelum mengunduh & menerapkan pembaruan.
+
+---
+
+## [2.2.0] — 2026-12-21 *(Rilis Perdana Siap Produksi)*
+
+### Keamanan Inti & Manajemen Role (`Service` vs `Operator`)
+- **Arsitektur PowerShell 5.1 Modular & Edition-Aware:** Mendukung penuh Windows 10/11 Pro maupun Home (otomatis menolak Windows Server) serta aman diuji di VirtualBox.
+- **Standarisasi Role `Service` & `Operator`:** Memisahkan tegas akun IT (**`Service`**) dari akun kerja harian karyawan (**`Operator`**) tanpa *hardcoded password*. Akun bawaan sistem Windows (`Administrator`, `Guest`, `DefaultAccount`, `WDAGUtilityAccount`) disembunyikan permanen di Tab `Manajemen User`, lengkap dengan pagar pengaman Anti-Lockout dan opsi hapus folder `C:\Users\<nama>`.
+- **Kernel SRP Khusus Profil `Operator` + Strict App Whitelist (`RestrictRun`):** Akun **`Service`** 100% bebas menginstal `.exe` & `.msi` (memperbaiki kendala *Split-Token UAC*), sementara seluruh akun ber-Role **`Operator`** diblokir di level Kernel Windows pada folder profilnya (`Downloads`, `Desktop`, `Documents`, `AppData`, `Temp`), ditambah lapisan `RestrictRun` (mendukung aplikasi Drive `D:\` seperti Mindray Hematologi via `Browse .exe`), blokir CMD/Regedit, dan `AlwaysInstallElevated = 0`.
+- **Anti-Ransomware, UAC, Office 2021 & Defender CFA:** UAC Secure Desktop, blokir WSH (`.vbs`/`.js`/`.wsf`), SMBv1, AutoRun, LLMNR, Auto Screen Lock, kunci NTFS ACL folder toolkit, proteksi Macro & Protected View Office 2021, serta Windows Defender PUA & Controlled Folder Access dengan whitelist default **Accurate, Office 2021, & AnyDesk**.
+
+### Browser, USB, Firewall & OpenSSH
+- **Browser Chrome & Edge — Strict Whitelist-Only:** Memblokir seluruh internet (`*`) dan semua ekstensi secara default; teknisi mengelola **URL Allowlist** & **Extension Allowlist** lewat tabel 1 kolom yang bersih (anti spasi/backspace tak sengaja).
+- **Kontrol USB Berbasis Checkbox State:** Mendukung mode `Disable`, `ReadOnly`, dan blokir transfer file HP (`MTP/WPD`) dengan badge status aktual (keyboard, mouse, printer, & barcode scanner USB tetap normal).
+- **Windows Firewall + 8 Preset Siap Centang:** Default Inbound = Block & Outbound = Allow, dilengkapi preset siap centang (Blokir SMB `445`, Accurate `3050`, AnyDesk `7070`, Printer RAW `9100`, Printer LPD/IPP `515,631`, Middleware Alat Hematologi/LIS `5100` arah `Both`, SMB Out, Ping LAN) dengan jendela form edit & tabel IP 1 kolom tanpa koma.
+- **OpenSSH Server (Remote Service IT):** Pembatasan akses khusus akun Role `Service` (`CheckedListBox`), daftar IP 1 kolom (`LocalSubnet`), dan dukungan SSH Public Key.
+
+### Produktivitas Tim IT, Optimasi & Safety
+- **Sinkronisasi 2-Arah (*Live State*) & Dual JSON:** Saat GUI dibuka langsung membaca kondisi aktual PC, menampilkan Kode Unik PC (`HWID`) & spek hardware, Preview Perubahan (*Diff*), mode daftar `Merge`/`Replace`, serta menyimpan override kantor ke `config.local.json` (auto-save per tab, aman dari Git).
+- **Tab `Optimasi & Utility` (Hemat RAM):** 6 optimasi resmi Windows yang aman & reversibel (Animasi Jendela, Sembunyikan Pencarian Taskbar, News & Interests / Widgets, Bing Start Menu, Tips & Iklan Windows, Xbox Game Bar & Game DVR) dengan **Auto Live Scan saat tab dibuka** serta sinkronisasi ke seluruh profil `Service` & `Operator`.
+- **Disiplin `logs/` vs `backups/` Fail-Safe & Exact Restore:** Backup lengkap ber-timestamp (Registry `.reg`, Firewall `.wfw`, `sshd_config`, Defender & state JSON) wajib tercipta sebelum setiap perubahan, dengan pemulihan 1 klik **Exact Restore Snapshot** dan opsi cadangan **Reset Total ke Default Windows**.
+- **Struktur Root Rapi & Auto-Update Checker:** Hanya 1 launcher utama `Run_Security_GUI.bat` di root (skrip CLI di `cli/`), jendela responsif `1080x740` (Resizable & Maximize), serta deteksi otomatis versi terbaru dari GitHub Public Repo lengkap dengan pratinjau Changelog & link unduh ZIP manual.

@@ -1,0 +1,16 @@
+{
+  "version": "2.2.0",
+  "released_at": "2026-12-21",
+  "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
+  "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
+  "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
+  "highlights": [
+    "Standarisasi Role Service & Operator (akun bawaan Windows disembunyikan permanen di Tab Manajemen User)",
+    "Fix Split-Token UAC: akun Service bebas install .exe & .msi; seluruh akun Operator diblokir Kernel SRP (Downloads/Desktop/Documents/AppData/Temp) + RestrictRun",
+    "Tab baru 'Optimasi & Utility' (6 tweak hemat RAM: Animasi, Search Taskbar, News/Widgets, Bing, Tips/Iklan, Game Bar) dengan Auto Live Scan saat tab dibuka",
+    "Tab Firewall & SSH diperbarui: 8 preset siap centang (Printer 9100, Hematologi/LIS 5100 Both, Accurate 3050, AnyDesk 7070), pop-up form & tabel IP 1 kolom tanpa koma",
+    "Tab USB & Chrome: tabel 1 kolom URL Allowlist & Extension Allowlist (Strict Whitelist-Only) + auto-save ke config.local.json saat Terapkan",
+    "Jendela utama lebih lega (1080x740), mendukung Resize & Maximize penuh di seluruh tab",
+    "Deteksi versi terbaru otomatis dari GitHub Public Repo lengkap dengan pratinjau Changelog & link unduh ZIP manual"
+  ]
+}

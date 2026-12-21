@@ -40,6 +40,7 @@ if (-not (Test-Path $script:GuiBackupsDir)) {
 . (Join-Path $guiScriptDir "apply_hardening.ps1")
 . (Join-Path $guiScriptDir "rollback.ps1")
 . (Join-Path $guiScriptDir "utility_tweak.ps1")
+. (Join-Path $guiScriptDir "update_checker.ps1")
 
 # ==============================================================================
 # INISIALISASI DATA SISTEM, LIVE STATE & KONFIGURASI
@@ -147,6 +148,17 @@ $btnCopyDeviceId.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(1
 $btnCopyDeviceId.Location = New-Object System.Drawing.Point(988, 11)
 $btnCopyDeviceId.Size = New-Object System.Drawing.Size(74, 24)
 $pnlHeader.Controls.Add($btnCopyDeviceId)
+
+$btnCheckUpdate = New-Object System.Windows.Forms.Button
+$btnCheckUpdate.Text = "Cek Update..."
+$btnCheckUpdate.Font = New-Object System.Drawing.Font("Segoe UI", 8, [System.Drawing.FontStyle]::Bold)
+$btnCheckUpdate.BackColor = [System.Drawing.Color]::FromArgb(51, 65, 85)
+$btnCheckUpdate.ForeColor = [System.Drawing.Color]::FromArgb(226, 232, 240)
+$btnCheckUpdate.FlatStyle = "Flat"
+$btnCheckUpdate.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(100, 116, 139)
+$btnCheckUpdate.Location = New-Object System.Drawing.Point(916, 42)
+$btnCheckUpdate.Size = New-Object System.Drawing.Size(146, 26)
+$pnlHeader.Controls.Add($btnCheckUpdate)
 
 $vboxBadge = ""
 if ($script:SysInfo.IsVirtualBox) { $vboxBadge = " | [VirtualBox Terdeteksi]" }
@@ -3381,6 +3393,7 @@ $aBL   = [System.Windows.Forms.AnchorStyles]::Bottom -bor [System.Windows.Forms.
 $pnlHeader.Anchor       = $aTLR
 $lblDeviceId.Anchor     = $aTR
 $btnCopyDeviceId.Anchor = $aTR
+$btnCheckUpdate.Anchor  = $aTR
 $grpStatus.Anchor       = $aTLR
 $tabs.Anchor            = $aTBLR
 
@@ -3471,6 +3484,160 @@ $btnOpenLogFolder2.Anchor = $aBL
 
 # Catatan: ClientSize (1080x740) sudah diatur sejak awal sebelum kontrol ditambahkan
 # agar TabPage yang belum dibuka tidak mengalami pergeseran Anchor Bottom sebelum ShowDialog().
+
+# ==============================================================================
+# DIALOG DETEKSI UPDATE & CHANGELOG OTOMATIS (DARI GITHUB PUBLIC REPO)
+# ==============================================================================
+function Show-UpdateInfoDialog {
+    param([PSObject]$UpdateRes)
+
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Size = New-Object System.Drawing.Size(580, 460)
+    $dlg.StartPosition = "CenterParent"
+    $dlg.FormBorderStyle = "FixedDialog"
+    $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.BackColor = [System.Drawing.Color]::White; $dlg.Font = $fontNormal
+
+    $lblHead = New-Object System.Windows.Forms.Label
+    $lblHead.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
+    $lblHead.Location = New-Object System.Drawing.Point(18, 14)
+    $lblHead.Size = New-Object System.Drawing.Size(530, 26)
+    $dlg.Controls.Add($lblHead)
+
+    $lblSub = New-Object System.Windows.Forms.Label
+    $lblSub.Font = $fontNormal
+    $lblSub.Location = New-Object System.Drawing.Point(18, 44)
+    $lblSub.Size = New-Object System.Drawing.Size(530, 44)
+    $dlg.Controls.Add($lblSub)
+
+    if ($UpdateRes.Status -eq "UpdateAvailable") {
+        $dlg.Text = "Pembaruan Toolkit Tersedia (v$($UpdateRes.RemoteVersion))"
+        $lblHead.Text = "Versi Baru Tersedia: v$($UpdateRes.RemoteVersion) (Anda memakai v$($UpdateRes.LocalVersion))"
+        $lblHead.ForeColor = [System.Drawing.Color]::FromArgb(180, 83, 9)
+        $relTag = if ($UpdateRes.ReleasedAt -ne "") { " (Rilis: $($UpdateRes.ReleasedAt))" } else { "" }
+        $lblSub.Text = "Terdapat versi lebih baru di GitHub$relTag. Disarankan mengunduh paket ZIP terbaru secara manual agar config.local.json, logs\, dan backups\ lokal tetap aman."
+    } elseif ($UpdateRes.Status -eq "Offline") {
+        $dlg.Text = "Tidak Terhubung ke Internet - Cek Update Manual"
+        $lblHead.Text = "Komputer Tidak Terhubung ke Internet (Versi Lokal: v$($UpdateRes.LocalVersion))"
+        $lblHead.ForeColor = [System.Drawing.Color]::FromArgb(180, 83, 9)
+        $lblSub.Text = "Tidak dapat menghubungi GitHub (PC offline atau akses dibatasi). Silakan cek manual ketersediaan versi software terbaru lewat laptop IT menggunakan link di bawah ini."
+    } else {
+        $dlg.Text = "Toolkit Sudah Versi Terbaru (v$($UpdateRes.LocalVersion))"
+        $lblHead.Text = "Anda Sudah Menggunakan Versi Terbaru (v$($UpdateRes.LocalVersion))"
+        $lblHead.ForeColor = [System.Drawing.Color]::DarkGreen
+        $relTag = if ($UpdateRes.ReleasedAt -ne "") { "Rilis: $($UpdateRes.ReleasedAt). " } else { "" }
+        $lblSub.Text = "${relTag}Tidak ada pembaruan baru di repo GitHub saat ini. Berikut ringkasan perubahan (Changelog) versi ini:"
+    }
+
+    $lblCl = New-Object System.Windows.Forms.Label
+    $lblCl.Text = if ($UpdateRes.Status -eq "UpdateAvailable") { "Changelog / Pembaruan Penting di v$($UpdateRes.RemoteVersion):" } else { "Changelog Versi Saat Ini (v$($UpdateRes.LocalVersion)):" }
+    $lblCl.Font = $fontBold
+    $lblCl.Location = New-Object System.Drawing.Point(18, 94)
+    $lblCl.Size = New-Object System.Drawing.Size(530, 20)
+    $dlg.Controls.Add($lblCl)
+
+    $txtCl = New-Object System.Windows.Forms.TextBox
+    $txtCl.Multiline = $true
+    $txtCl.ReadOnly = $true
+    $txtCl.ScrollBars = "Vertical"
+    $txtCl.BackColor = [System.Drawing.Color]::FromArgb(248, 250, 252)
+    $txtCl.Font = $fontNormal
+    $txtCl.Location = New-Object System.Drawing.Point(18, 116)
+    $txtCl.Size = New-Object System.Drawing.Size(530, 166)
+    if ($null -ne $UpdateRes.Highlights -and $UpdateRes.Highlights.Count -gt 0) {
+        $bulletLines = @($UpdateRes.Highlights | ForEach-Object { "- " + ([string]$_) })
+        $txtCl.Text = ($bulletLines -join "`r`n`r`n")
+    } else {
+        $txtCl.Text = "(Lihat daftar perubahan lengkap di file CHANGELOG.md pada repository GitHub.)"
+    }
+    $dlg.Controls.Add($txtCl)
+
+    $lblZip = New-Object System.Windows.Forms.Label
+    $lblZip.Text = "Link Unduh Manual Paket ZIP Terbaru:"
+    $lblZip.Font = $fontBold
+    $lblZip.Location = New-Object System.Drawing.Point(18, 294)
+    $lblZip.Size = New-Object System.Drawing.Size(530, 18)
+    $dlg.Controls.Add($lblZip)
+
+    $txtZipUrl = New-Object System.Windows.Forms.TextBox
+    $txtZipUrl.ReadOnly = $true
+    $txtZipUrl.Font = $fontMono
+    $txtZipUrl.Text = $UpdateRes.DownloadZipUrl
+    $txtZipUrl.Location = New-Object System.Drawing.Point(18, 314)
+    $txtZipUrl.Size = New-Object System.Drawing.Size(530, 24)
+    $dlg.Controls.Add($txtZipUrl)
+
+    $bDl = New-Object System.Windows.Forms.Button; $bDl.Text = "Unduh ZIP (Browser)"; $bDl.Font = $fontBold; $bDl.BackColor = $colorPrimary; $bDl.ForeColor = [System.Drawing.Color]::White; $bDl.FlatStyle = "Flat"; $bDl.Location = New-Object System.Drawing.Point(18, 356); $bDl.Size = New-Object System.Drawing.Size(156, 36); $dlg.Controls.Add($bDl)
+    $bCl = New-Object System.Windows.Forms.Button; $bCl.Text = "Buka CHANGELOG"; $bCl.BackColor = [System.Drawing.Color]::FromArgb(3, 105, 161); $bCl.ForeColor = [System.Drawing.Color]::White; $bCl.FlatStyle = "Flat"; $bCl.Location = New-Object System.Drawing.Point(182, 356); $bCl.Size = New-Object System.Drawing.Size(134, 36); $dlg.Controls.Add($bCl)
+    $bCp = New-Object System.Windows.Forms.Button; $bCp.Text = "Salin Link ZIP"; $bCp.BackColor = $colorSecondary; $bCp.ForeColor = [System.Drawing.Color]::White; $bCp.FlatStyle = "Flat"; $bCp.Location = New-Object System.Drawing.Point(324, 356); $bCp.Size = New-Object System.Drawing.Size(118, 36); $dlg.Controls.Add($bCp)
+    $bOk = New-Object System.Windows.Forms.Button; $bOk.Text = "Tutup"; $bOk.BackColor = $colorSecondary; $bOk.ForeColor = [System.Drawing.Color]::White; $bOk.FlatStyle = "Flat"; $bOk.Location = New-Object System.Drawing.Point(450, 356); $bOk.Size = New-Object System.Drawing.Size(98, 36); $dlg.Controls.Add($bOk)
+
+    $bDl.Add_Click({
+        try { Start-Process $UpdateRes.DownloadZipUrl } catch {
+            [System.Windows.Forms.MessageBox]::Show("Gagal membuka browser. Silakan salin link ZIP secara manual.", "Info", "OK", "Information") | Out-Null
+        }
+    })
+    $bCl.Add_Click({
+        try { Start-Process $UpdateRes.ChangelogUrl } catch {
+            $localCl = Join-Path $script:GuiToolkitRoot "CHANGELOG.md"
+            if (Test-Path $localCl) { Start-Process notepad.exe $localCl }
+        }
+    })
+    $bCp.Add_Click({
+        try {
+            [System.Windows.Forms.Clipboard]::SetText($UpdateRes.DownloadZipUrl)
+            $bCp.Text = "Tersalin!"
+        } catch {}
+    })
+    $bOk.Add_Click({ $dlg.Close() })
+    $dlg.CancelButton = $bOk
+
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+}
+
+function Invoke-GuiUpdateCheck {
+    param([switch]$SilentIfUpToDate)
+
+    $btnCheckUpdate.Text = "Mengecek..."
+    $btnCheckUpdate.Enabled = $false
+    [System.Windows.Forms.Application]::DoEvents()
+
+    $res = Test-ToolkitUpdateAvailable -TimeoutSec 3
+    $btnCheckUpdate.Enabled = $true
+
+    if ($res.Status -eq "UpdateAvailable") {
+        $btnCheckUpdate.Text = "Update v$($res.RemoteVersion)!"
+        $btnCheckUpdate.BackColor = $colorWarning
+        $btnCheckUpdate.ForeColor = [System.Drawing.Color]::White
+        & $script:GuiLogCallback "UPDATE TERSEDIA: v$($res.RemoteVersion) (lokal v$($res.LocalVersion)). Unduh ZIP: $($res.DownloadZipUrl)" "WARN"
+        Show-UpdateInfoDialog -UpdateRes $res
+    } elseif ($res.Status -eq "Offline") {
+        $btnCheckUpdate.Text = "Update: Offline"
+        $btnCheckUpdate.BackColor = [System.Drawing.Color]::FromArgb(120, 53, 15)
+        $btnCheckUpdate.ForeColor = [System.Drawing.Color]::White
+        & $script:GuiLogCallback "Cek update dilewati (komputer tidak terhubung internet / GitHub tidak terjangkau). Cek manual: $($res.RepoUrl)" "WARN"
+        Show-UpdateInfoDialog -UpdateRes $res
+    } else {
+        $btnCheckUpdate.Text = "v$($res.LocalVersion) (Terbaru)"
+        $btnCheckUpdate.BackColor = [System.Drawing.Color]::FromArgb(15, 118, 110)
+        $btnCheckUpdate.ForeColor = [System.Drawing.Color]::White
+        & $script:GuiLogCallback "Versi toolkit sudah terbaru (v$($res.LocalVersion))." "OK"
+        if (-not $SilentIfUpToDate) {
+            Show-UpdateInfoDialog -UpdateRes $res
+        }
+    }
+}
+
+$btnCheckUpdate.Add_Click({
+    Invoke-GuiUpdateCheck
+})
+
+# Jalankan deteksi update otomatis segera setelah jendela tampil (agar GUI tetap langsung terbuka tanpa freeze)
+$form.Add_Shown({
+    [System.Windows.Forms.Application]::DoEvents()
+    Invoke-GuiUpdateCheck -SilentIfUpToDate
+})
 
 # ==============================================================================
 # MUAT DATA AWAL (LIVE STATE 2-ARAH) & TAMPILKAN FORM
