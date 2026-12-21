@@ -452,7 +452,14 @@ function Restore-SystemBackupSnapshot {
                 Set-ExecutionPolicy -ExecutionPolicy $meta.ExecutionPolicy -Scope LocalMachine -Force -ErrorAction Stop
                 Write-SnapLog "PowerShell ExecutionPolicy dipulihkan ke: $($meta.ExecutionPolicy)." "OK" $Callback
             } catch {
-                Write-SnapLog "ExecutionPolicy tidak diubah: $($_.Exception.Message)" "WARN" $Callback
+                # Saat dijalankan lewat .bat (-ExecutionPolicy Bypass), PowerShell tetap menulis scope LocalMachine
+                # namun melempar PSSecurityException karena scope Process sedang aktif. Verifikasi nilai aktualnya:
+                $curLm = (Get-ExecutionPolicy -Scope LocalMachine -ErrorAction SilentlyContinue).ToString()
+                if ($curLm -ieq $meta.ExecutionPolicy) {
+                    Write-SnapLog "PowerShell ExecutionPolicy LocalMachine dipulihkan ke: $($meta.ExecutionPolicy) (terverifikasi)." "OK" $Callback
+                } else {
+                    Write-SnapLog "ExecutionPolicy tidak diubah: $($_.Exception.Message)" "WARN" $Callback
+                }
             }
         }
     }

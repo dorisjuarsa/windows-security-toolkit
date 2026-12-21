@@ -278,10 +278,11 @@ function Invoke-HardeningRollback {
         Write-RollbackLog "[SIMULASI] Hapus aturan SRP (blokir .exe Downloads/AppData) & kembalikan Auto Screen Lock + NTFS ACL folder toolkit" "SIMULASI" $Callback
     } else {
         if (Test-Path $srpPaths) {
-            for ($i = 1; $i -le 8; $i++) {
-                $g = "{b1000001-0000-4000-8000-00000000000$i}"
-                $rk = Join-Path $srpPaths $g
-                if (Test-Path $rk) { Remove-Item -Path $rk -Recurse -Force -ErrorAction SilentlyContinue }
+            Get-ChildItem -Path $srpPaths -ErrorAction SilentlyContinue | ForEach-Object {
+                $desc = (Get-ItemProperty -Path $_.PSPath -Name "Description" -ErrorAction SilentlyContinue).Description
+                if ($_.PSChildName -like "{b1000001-*" -or $_.PSChildName -like "{b2000000-*" -or ($null -ne $desc -and $desc -like "WCH:*")) {
+                    Remove-Item -Path $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue
+                }
             }
         }
         if (Test-Path $srpRoot) {
