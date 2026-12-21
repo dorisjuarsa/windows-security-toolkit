@@ -533,7 +533,7 @@ $grpChromeQuick.Controls.Add($btnPullChromeLive)
 # TAB 3: FIREWALL PRESET / CUSTOM IP & PORT + OPENSSH (DUAL JSON READ-WRITE)
 # ==============================================================================
 $grpCustomFw = New-Object System.Windows.Forms.GroupBox
-$grpCustomFw.Text = "Aturan Firewall (Centang = Aktif | Klik Baris untuk Edit Port/IP | Disimpan ke config.local.json)"
+$grpCustomFw.Text = "Aturan Firewall (Centang = Aktif | Review Tabel | Tambah / Edit via Jendela Form)"
 $grpCustomFw.Font = $fontBold
 $grpCustomFw.Location = New-Object System.Drawing.Point(14, 10)
 $grpCustomFw.Size = New-Object System.Drawing.Size(856, 230)
@@ -546,7 +546,7 @@ $lvFwRules.FullRowSelect = $true
 $lvFwRules.GridLines = $true
 $lvFwRules.Font = $fontNormal
 $lvFwRules.Location = New-Object System.Drawing.Point(12, 22)
-$lvFwRules.Size = New-Object System.Drawing.Size(832, 122)
+$lvFwRules.Size = New-Object System.Drawing.Size(832, 152)
 $lvFwRules.Columns.Add("Aktif / Nama Aturan", 245) | Out-Null
 $lvFwRules.Columns.Add("Arah", 74) | Out-Null
 $lvFwRules.Columns.Add("Protokol", 74) | Out-Null
@@ -568,96 +568,42 @@ function New-SmallLabel {
     return $l
 }
 
-New-SmallLabel $grpCustomFw 12  150 148 "Nama Aturan:" | Out-Null
-New-SmallLabel $grpCustomFw 166 150 78  "Arah:" | Out-Null
-New-SmallLabel $grpCustomFw 250 150 74  "Protokol:" | Out-Null
-New-SmallLabel $grpCustomFw 330 150 76  "Port:" | Out-Null
-New-SmallLabel $grpCustomFw 412 150 136 "IP / Subnet:" | Out-Null
-New-SmallLabel $grpCustomFw 554 150 62  "Aksi:" | Out-Null
-
-$txtFwName = New-Object System.Windows.Forms.TextBox
-$txtFwName.Font = $fontNormal
-$txtFwName.Location = New-Object System.Drawing.Point(12, 168)
-$txtFwName.Size = New-Object System.Drawing.Size(148, 24)
-$grpCustomFw.Controls.Add($txtFwName)
-
-$cmbFwDir = New-Object System.Windows.Forms.ComboBox
-$cmbFwDir.DropDownStyle = "DropDownList"
-$cmbFwDir.Font = $fontNormal
-$cmbFwDir.Location = New-Object System.Drawing.Point(166, 168)
-$cmbFwDir.Size = New-Object System.Drawing.Size(78, 24)
-$cmbFwDir.Items.AddRange(@("Outbound", "Inbound", "Both"))
-$cmbFwDir.SelectedIndex = 0
-$grpCustomFw.Controls.Add($cmbFwDir)
-
-$cmbFwProto = New-Object System.Windows.Forms.ComboBox
-$cmbFwProto.DropDownStyle = "DropDownList"
-$cmbFwProto.Font = $fontNormal
-$cmbFwProto.Location = New-Object System.Drawing.Point(250, 168)
-$cmbFwProto.Size = New-Object System.Drawing.Size(74, 24)
-$cmbFwProto.Items.AddRange(@("TCP", "UDP", "TCP+UDP", "ICMPv4", "Any"))
-$cmbFwProto.SelectedIndex = 0
-$grpCustomFw.Controls.Add($cmbFwProto)
-
-$txtFwPort = New-Object System.Windows.Forms.TextBox
-$txtFwPort.Font = $fontNormal
-$txtFwPort.Text = "5100"
-$txtFwPort.Location = New-Object System.Drawing.Point(330, 168)
-$txtFwPort.Size = New-Object System.Drawing.Size(76, 24)
-$grpCustomFw.Controls.Add($txtFwPort)
-
-$txtFwIp = New-Object System.Windows.Forms.TextBox
-$txtFwIp.Font = $fontNormal
-$txtFwIp.Text = "LocalSubnet"
-$txtFwIp.Location = New-Object System.Drawing.Point(412, 168)
-$txtFwIp.Size = New-Object System.Drawing.Size(136, 24)
-$grpCustomFw.Controls.Add($txtFwIp)
-
-$cmbFwAction = New-Object System.Windows.Forms.ComboBox
-$cmbFwAction.DropDownStyle = "DropDownList"
-$cmbFwAction.Font = $fontNormal
-$cmbFwAction.Location = New-Object System.Drawing.Point(554, 168)
-$cmbFwAction.Size = New-Object System.Drawing.Size(62, 24)
-$cmbFwAction.Items.AddRange(@("Allow", "Block"))
-$cmbFwAction.SelectedIndex = 0
-$grpCustomFw.Controls.Add($cmbFwAction)
-
 $btnAddFwRule = New-Object System.Windows.Forms.Button
-$btnAddFwRule.Text = "+ Tambah"
-$btnAddFwRule.Font = $fontNormal
+$btnAddFwRule.Text = "+ Tambah Aturan"
+$btnAddFwRule.Font = $fontBold
 $btnAddFwRule.BackColor = $colorPrimary
 $btnAddFwRule.ForeColor = [System.Drawing.Color]::White
 $btnAddFwRule.FlatStyle = "Flat"
-$btnAddFwRule.Location = New-Object System.Drawing.Point(622, 166)
-$btnAddFwRule.Size = New-Object System.Drawing.Size(72, 26)
+$btnAddFwRule.Location = New-Object System.Drawing.Point(12, 184)
+$btnAddFwRule.Size = New-Object System.Drawing.Size(142, 32)
 $grpCustomFw.Controls.Add($btnAddFwRule)
 
 $btnUpdateFwRule = New-Object System.Windows.Forms.Button
-$btnUpdateFwRule.Text = "Update"
-$btnUpdateFwRule.Font = $fontNormal
+$btnUpdateFwRule.Text = "Edit Terpilih"
+$btnUpdateFwRule.Font = $fontBold
 $btnUpdateFwRule.BackColor = $colorWarning
 $btnUpdateFwRule.ForeColor = [System.Drawing.Color]::White
 $btnUpdateFwRule.FlatStyle = "Flat"
-$btnUpdateFwRule.Location = New-Object System.Drawing.Point(698, 166)
-$btnUpdateFwRule.Size = New-Object System.Drawing.Size(72, 26)
+$btnUpdateFwRule.Location = New-Object System.Drawing.Point(162, 184)
+$btnUpdateFwRule.Size = New-Object System.Drawing.Size(124, 32)
 $grpCustomFw.Controls.Add($btnUpdateFwRule)
 
 $btnDelFwRule = New-Object System.Windows.Forms.Button
-$btnDelFwRule.Text = "Hapus"
+$btnDelFwRule.Text = "Hapus Terpilih"
 $btnDelFwRule.Font = $fontNormal
 $btnDelFwRule.BackColor = $colorDanger
 $btnDelFwRule.ForeColor = [System.Drawing.Color]::White
 $btnDelFwRule.FlatStyle = "Flat"
-$btnDelFwRule.Location = New-Object System.Drawing.Point(774, 166)
-$btnDelFwRule.Size = New-Object System.Drawing.Size(70, 26)
+$btnDelFwRule.Location = New-Object System.Drawing.Point(294, 184)
+$btnDelFwRule.Size = New-Object System.Drawing.Size(124, 32)
 $grpCustomFw.Controls.Add($btnDelFwRule)
 
 $lblFwHint = New-Object System.Windows.Forms.Label
-$lblFwHint.Text = "Tips: Centang preset yang dipakai PC ini (misal PC Lab: centang Middleware Hematologi & edit port/IP alat). Arah 'Both' = Inbound + Outbound."
+$lblFwHint.Text = "Tip: Centang = Aktif | Pilih baris lalu klik 'Edit Terpilih' untuk ubah Port / Daftar IP (1 per baris)."
 $lblFwHint.Font = $fontNormal
 $lblFwHint.ForeColor = [System.Drawing.Color]::DimGray
-$lblFwHint.Location = New-Object System.Drawing.Point(12, 200)
-$lblFwHint.Size = New-Object System.Drawing.Size(830, 20)
+$lblFwHint.Location = New-Object System.Drawing.Point(428, 185)
+$lblFwHint.Size = New-Object System.Drawing.Size(416, 32)
 $grpCustomFw.Controls.Add($lblFwHint)
 
 # GroupBox OpenSSH Editor (Tanpa input pisah koma: CheckedListBox Role Service + 1 IP per baris)
@@ -2631,70 +2577,208 @@ function Sync-NetTabToConfig {
     }
 }
 
-# Klik baris Firewall -> isi otomatis ke kotak editor agar mudah diubah Port/IP
-$lvFwRules.Add_SelectedIndexChanged({
-    if ($lvFwRules.SelectedItems.Count -eq 0) { return }
-    $sel = $lvFwRules.SelectedItems[0]
-    $txtFwName.Text = $sel.SubItems[0].Text
-    $cmbFwDir.SelectedItem = $sel.SubItems[1].Text
-    if ($cmbFwDir.SelectedIndex -lt 0) { $cmbFwDir.SelectedIndex = 0 }
-    $cmbFwProto.SelectedItem = $sel.SubItems[2].Text
-    if ($cmbFwProto.SelectedIndex -lt 0) { $cmbFwProto.SelectedIndex = 0 }
-    $txtFwPort.Text = $sel.SubItems[3].Text
-    $txtFwIp.Text   = $sel.SubItems[4].Text
-    $cmbFwAction.SelectedItem = $sel.SubItems[5].Text
-    if ($cmbFwAction.SelectedIndex -lt 0) { $cmbFwAction.SelectedIndex = 0 }
-})
+# Jendela Pop-up Tambah / Edit Aturan Firewall (lega, tanpa input koma, IP 1 per baris)
+function Show-FirewallRuleDialog {
+    param(
+        [string]$Title = "Tambah Aturan Firewall",
+        [string]$InitName = "",
+        [string]$InitDir = "Both",
+        [string]$InitProto = "TCP",
+        [string]$InitPort = "5100",
+        [string]$InitIp = "LocalSubnet",
+        [string]$InitAction = "Allow"
+    )
 
-# Tambah aturan Firewall baru ke ListView (langsung tercentang Aktif)
-$btnAddFwRule.Add_Click({
-    $rName = $txtFwName.Text.Trim()
-    if ($rName -eq "") {
-        [System.Windows.Forms.MessageBox]::Show("Masukkan Nama Aturan terlebih dahulu (misal: Middleware Alat Lab).", "Validasi", "OK", "Warning") | Out-Null
-        return
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = $Title
+    $dlg.Size = New-Object System.Drawing.Size(486, 448)
+    $dlg.StartPosition = "CenterParent"
+    $dlg.FormBorderStyle = "FixedDialog"
+    $dlg.MaximizeBox = $false; $dlg.MinimizeBox = $false
+    $dlg.BackColor = [System.Drawing.Color]::White; $dlg.Font = $fontNormal
+
+    New-SmallLabel $dlg 16 14 438 "Nama Aturan (misal: Middleware Alat Hematologi Mindray):" | Out-Null
+    $dName = New-Object System.Windows.Forms.TextBox
+    $dName.Text = $InitName
+    $dName.Location = New-Object System.Drawing.Point(16, 32)
+    $dName.Size = New-Object System.Drawing.Size(438, 24)
+    $dlg.Controls.Add($dName)
+
+    New-SmallLabel $dlg 16  66 140 "Arah Lalu Lintas:" | Out-Null
+    New-SmallLabel $dlg 168 66 136 "Protokol:" | Out-Null
+    New-SmallLabel $dlg 316 66 138 "Aksi:" | Out-Null
+
+    $dDir = New-Object System.Windows.Forms.ComboBox
+    $dDir.DropDownStyle = "DropDownList"
+    $dDir.Location = New-Object System.Drawing.Point(16, 84)
+    $dDir.Size = New-Object System.Drawing.Size(140, 24)
+    $dDir.Items.AddRange(@("Both (In+Out)", "Outbound (Keluar)", "Inbound (Masuk)"))
+    if ($InitDir -ieq "Inbound") { $dDir.SelectedIndex = 2 } elseif ($InitDir -ieq "Outbound") { $dDir.SelectedIndex = 1 } else { $dDir.SelectedIndex = 0 }
+    $dlg.Controls.Add($dDir)
+
+    $dProto = New-Object System.Windows.Forms.ComboBox
+    $dProto.DropDownStyle = "DropDownList"
+    $dProto.Location = New-Object System.Drawing.Point(168, 84)
+    $dProto.Size = New-Object System.Drawing.Size(136, 24)
+    $dProto.Items.AddRange(@("TCP", "UDP", "TCP+UDP", "ICMPv4", "Any"))
+    $dProto.SelectedItem = $InitProto
+    if ($dProto.SelectedIndex -lt 0) { $dProto.SelectedIndex = 0 }
+    $dlg.Controls.Add($dProto)
+
+    $dAction = New-Object System.Windows.Forms.ComboBox
+    $dAction.DropDownStyle = "DropDownList"
+    $dAction.Location = New-Object System.Drawing.Point(316, 84)
+    $dAction.Size = New-Object System.Drawing.Size(138, 24)
+    $dAction.Items.AddRange(@("Allow", "Block"))
+    $dAction.SelectedItem = $InitAction
+    if ($dAction.SelectedIndex -lt 0) { $dAction.SelectedIndex = 0 }
+    $dlg.Controls.Add($dAction)
+
+    New-SmallLabel $dlg 16 118 438 "Port (pilih preset atau ketik bebas, misal 9100 / 5100 / 515,631 / Any):" | Out-Null
+    $dPort = New-Object System.Windows.Forms.ComboBox
+    $dPort.DropDownStyle = "DropDown"
+    $dPort.Location = New-Object System.Drawing.Point(16, 136)
+    $dPort.Size = New-Object System.Drawing.Size(438, 24)
+    $dPort.Items.AddRange(@("Any", "9100", "5100", "3050", "7070", "445", "515,631", "80,443"))
+    $dPort.Text = if ($InitPort -ne "") { $InitPort } else { "Any" }
+    $dlg.Controls.Add($dPort)
+
+    New-SmallLabel $dlg 16 170 438 "Target IP / Subnet:" | Out-Null
+    $dIpMode = New-Object System.Windows.Forms.ComboBox
+    $dIpMode.DropDownStyle = "DropDownList"
+    $dIpMode.Location = New-Object System.Drawing.Point(16, 188)
+    $dIpMode.Size = New-Object System.Drawing.Size(438, 24)
+    $dIpMode.Items.AddRange(@(
+        "LocalSubnet (Semua perangkat 1 jaringan LAN lokal)",
+        "Any (Semua jaringan / LAN & Internet)",
+        "127.0.0.1 (Localhost / PC ini saja)",
+        "Daftar IP / Subnet Khusus (isi ke bawah di kotak berikut)"
+    ))
+    $dlg.Controls.Add($dIpMode)
+
+    New-SmallLabel $dlg 16 220 438 "Daftar IP / Subnet Khusus (1 IP per baris ke bawah, tanpa koma - misal 192.168.1.50):" | Out-Null
+    $dIpList = New-Object System.Windows.Forms.TextBox
+    $dIpList.Multiline = $true
+    $dIpList.ScrollBars = "Vertical"
+    $dIpList.Font = $fontMono
+    $dIpList.Location = New-Object System.Drawing.Point(16, 238)
+    $dIpList.Size = New-Object System.Drawing.Size(438, 118)
+    $dlg.Controls.Add($dIpList)
+
+    $ipTrim = $InitIp.Trim()
+    if ($ipTrim -ieq "LocalSubnet" -or $ipTrim -eq "") {
+        $dIpMode.SelectedIndex = 0
+        $dIpList.Enabled = $false
+    } elseif ($ipTrim -ieq "Any") {
+        $dIpMode.SelectedIndex = 1
+        $dIpList.Enabled = $false
+    } elseif ($ipTrim -ieq "127.0.0.1" -or $ipTrim -ieq "localhost") {
+        $dIpMode.SelectedIndex = 2
+        $dIpList.Enabled = $false
+    } else {
+        $dIpMode.SelectedIndex = 3
+        $dIpList.Enabled = $true
+        $lines = @($ipTrim -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        $dIpList.Text = ($lines -join "`r`n")
     }
-    $rPort = $txtFwPort.Text.Trim()
-    if ($rPort -eq "") { $rPort = "Any" }
-    $rIp = $txtFwIp.Text.Trim()
-    if ($rIp -eq "") { $rIp = "Any" }
 
-    $it = New-Object System.Windows.Forms.ListViewItem($rName)
+    $dIpMode.Add_SelectedIndexChanged({
+        $dIpList.Enabled = ($dIpMode.SelectedIndex -eq 3)
+        if ($dIpList.Enabled) { $dIpList.Focus() }
+    })
+
+    $bOk = New-Object System.Windows.Forms.Button; $bOk.Text = "Simpan Aturan"; $bOk.Font = $fontBold; $bOk.BackColor = $colorPrimary; $bOk.ForeColor = [System.Drawing.Color]::White; $bOk.FlatStyle = "Flat"; $bOk.Location = New-Object System.Drawing.Point(224, 366); $bOk.Size = New-Object System.Drawing.Size(130, 34); $dlg.Controls.Add($bOk)
+    $bCn = New-Object System.Windows.Forms.Button; $bCn.Text = "Batal"; $bCn.BackColor = $colorSecondary; $bCn.ForeColor = [System.Drawing.Color]::White; $bCn.FlatStyle = "Flat"; $bCn.Location = New-Object System.Drawing.Point(362, 366); $bCn.Size = New-Object System.Drawing.Size(92, 34); $dlg.Controls.Add($bCn)
+
+    $dlg.CancelButton = $bCn
+    $outRes = @{ Saved = $false }
+
+    $bOk.Add_Click({
+        $nVal = $dName.Text.Trim()
+        if ($nVal -eq "") {
+            [System.Windows.Forms.MessageBox]::Show("Nama Aturan wajib diisi.", "Validasi", "OK", "Warning") | Out-Null
+            return
+        }
+        $dirVal = switch ($dDir.SelectedIndex) {
+            1 { "Outbound" }
+            2 { "Inbound" }
+            default { "Both" }
+        }
+        $protoVal = $dProto.SelectedItem.ToString()
+        $portVal  = $dPort.Text.Trim()
+        if ($portVal -eq "" -or $protoVal -eq "ICMPv4" -or $protoVal -eq "Any") { $portVal = "Any" }
+
+        $ipVal = "LocalSubnet"
+        switch ($dIpMode.SelectedIndex) {
+            0 { $ipVal = "LocalSubnet" }
+            1 { $ipVal = "Any" }
+            2 { $ipVal = "127.0.0.1" }
+            3 {
+                $ipRows = @($dIpList.Text -split "[\r\n,]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+                if ($ipRows.Count -eq 0) {
+                    [System.Windows.Forms.MessageBox]::Show("Masukkan minimal 1 IP / Subnet (1 per baris), atau pilih LocalSubnet / Any.", "Validasi IP", "OK", "Warning") | Out-Null
+                    return
+                }
+                $ipVal = ($ipRows -join ", ")
+            }
+        }
+
+        $outRes.Saved     = $true
+        $outRes.Name      = $nVal
+        $outRes.Direction = $dirVal
+        $outRes.Protocol  = $protoVal
+        $outRes.Port      = $portVal
+        $outRes.RemoteIp  = $ipVal
+        $outRes.Action    = $dAction.SelectedItem.ToString()
+        $dlg.Close()
+    })
+    $bCn.Add_Click({ $dlg.Close() })
+
+    [void]$dlg.ShowDialog($form)
+    $dlg.Dispose()
+    return $outRes
+}
+
+# Tambah aturan Firewall baru lewat jendela form (langsung tercentang Aktif)
+$btnAddFwRule.Add_Click({
+    $res = Show-FirewallRuleDialog -Title "Tambah Aturan Firewall Baru"
+    if (-not $res.Saved) { return }
+
+    $it = New-Object System.Windows.Forms.ListViewItem($res.Name)
     $it.Checked = $true
-    $it.SubItems.Add($cmbFwDir.SelectedItem.ToString()) | Out-Null
-    $it.SubItems.Add($cmbFwProto.SelectedItem.ToString()) | Out-Null
-    $it.SubItems.Add($rPort) | Out-Null
-    $it.SubItems.Add($rIp) | Out-Null
-    $it.SubItems.Add($cmbFwAction.SelectedItem.ToString()) | Out-Null
-    if ($cmbFwAction.SelectedItem.ToString() -ieq "Block") { $it.ForeColor = [System.Drawing.Color]::DarkRed }
+    $it.SubItems.Add($res.Direction) | Out-Null
+    $it.SubItems.Add($res.Protocol) | Out-Null
+    $it.SubItems.Add($res.Port) | Out-Null
+    $it.SubItems.Add($res.RemoteIp) | Out-Null
+    $it.SubItems.Add($res.Action) | Out-Null
+    if ($res.Action -ieq "Block") { $it.ForeColor = [System.Drawing.Color]::DarkRed }
     $lvFwRules.Items.Add($it) | Out-Null
-
-    $txtFwName.Text = ""
 })
 
-# Update baris Firewall terpilih langsung di tempat (ubah port/IP tanpa hapus-tambah)
+# Edit baris Firewall terpilih lewat jendela form
 $btnUpdateFwRule.Add_Click({
     if ($lvFwRules.SelectedItems.Count -eq 0) {
-        [System.Windows.Forms.MessageBox]::Show("Pilih salah satu baris aturan Firewall pada daftar untuk diubah.", "Informasi", "OK", "Information") | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Pilih salah satu baris aturan Firewall pada tabel terlebih dahulu untuk diedit.", "Informasi", "OK", "Information") | Out-Null
         return
     }
-    $rName = $txtFwName.Text.Trim()
-    if ($rName -eq "") {
-        [System.Windows.Forms.MessageBox]::Show("Nama Aturan tidak boleh kosong.", "Validasi", "OK", "Warning") | Out-Null
-        return
-    }
-    $rPort = $txtFwPort.Text.Trim()
-    if ($rPort -eq "") { $rPort = "Any" }
-    $rIp = $txtFwIp.Text.Trim()
-    if ($rIp -eq "") { $rIp = "Any" }
-
     $sel = $lvFwRules.SelectedItems[0]
-    $sel.SubItems[0].Text = $rName
-    $sel.SubItems[1].Text = $cmbFwDir.SelectedItem.ToString()
-    $sel.SubItems[2].Text = $cmbFwProto.SelectedItem.ToString()
-    $sel.SubItems[3].Text = $rPort
-    $sel.SubItems[4].Text = $rIp
-    $sel.SubItems[5].Text = $cmbFwAction.SelectedItem.ToString()
-    if ($cmbFwAction.SelectedItem.ToString() -ieq "Block") {
+    $res = Show-FirewallRuleDialog `
+        -Title ("Edit Aturan Firewall: " + $sel.SubItems[0].Text) `
+        -InitName $sel.SubItems[0].Text `
+        -InitDir $sel.SubItems[1].Text `
+        -InitProto $sel.SubItems[2].Text `
+        -InitPort $sel.SubItems[3].Text `
+        -InitIp $sel.SubItems[4].Text `
+        -InitAction $sel.SubItems[5].Text
+    if (-not $res.Saved) { return }
+
+    $sel.SubItems[0].Text = $res.Name
+    $sel.SubItems[1].Text = $res.Direction
+    $sel.SubItems[2].Text = $res.Protocol
+    $sel.SubItems[3].Text = $res.Port
+    $sel.SubItems[4].Text = $res.RemoteIp
+    $sel.SubItems[5].Text = $res.Action
+    if ($res.Action -ieq "Block") {
         $sel.ForeColor = [System.Drawing.Color]::DarkRed
     } else {
         $sel.ForeColor = [System.Drawing.Color]::Black
@@ -2724,14 +2808,15 @@ $btnSaveNetLocal.Add_Click({
     }
 })
 
-# Terapkan Firewall & OpenSSH saja langsung dari Tab Firewall & SSH (dengan Backup Fail-Safe)
+# Terapkan Firewall & OpenSSH langsung dari Tab Firewall & SSH (otomatis simpan config.local.json + Backup Fail-Safe)
 $btnApplyFwSsh.Add_Click({
     $tabs.SelectedTab = $tabLogs
     Set-ButtonsEnabled $false
     try {
-        $null = Sync-NetTabToConfig
+        $partial = Sync-NetTabToConfig
         $isDry = $chkDryRun.Checked
         if (-not $isDry) {
+            try { Save-LocalConfigOverride -BaseConfigPath $script:GuiConfigPath -PartialOverride $partial | Out-Null } catch {}
             $snap = New-SystemBackupSnapshot -Reason "Sebelum Terapkan Firewall & OpenSSH" -Callback $script:GuiLogCallback
             if (-not $snap.Success) {
                 [System.Windows.Forms.MessageBox]::Show("FAIL-SAFE: Backup gagal dibuat, perubahan Firewall & OpenSSH dibatalkan.", "Backup Gagal", "OK", "Error") | Out-Null
@@ -2769,25 +2854,36 @@ $btnDisableSsh.Add_Click({
     }
 })
 
-# Terapkan Kebijakan Browser saja (Strict Whitelist-Only + Backup Snapshot Fail-Safe otomatis)
+# Terapkan Kebijakan Browser (Strict Whitelist-Only + otomatis simpan config.local.json + Backup Snapshot Fail-Safe)
 $btnApplyChrome.Add_Click({
     $tabs.SelectedTab = $tabLogs
     Set-ButtonsEnabled $false
     try {
         $isDry = $chkDryRun.Checked
         $listMode = if ($cmbListApplyMode.SelectedIndex -eq 1) { "Replace" } else { "Merge" }
+        $allowLines = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        $extLines   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+        $script:Config.chrome_policy.mode                = "whitelist_only"
+        $script:Config.chrome_policy.url_allowlist       = $allowLines
+        $script:Config.chrome_policy.extension_allowlist = $extLines
+
         if (-not $isDry) {
+            try {
+                $partialChr = [PSCustomObject]@{
+                    chrome_policy = [PSCustomObject]@{
+                        mode                = "whitelist_only"
+                        url_allowlist       = @($allowLines)
+                        extension_allowlist = @($extLines)
+                    }
+                }
+                Save-LocalConfigOverride -BaseConfigPath $script:GuiConfigPath -PartialOverride $partialChr | Out-Null
+            } catch {}
             $snap = New-SystemBackupSnapshot -Reason ("Kebijakan Browser Whitelist-Only (" + $listMode + ")") -Callback $script:GuiLogCallback
             if (-not $snap.Success) {
                 [System.Windows.Forms.MessageBox]::Show("FAIL-SAFE: Backup gagal dibuat, perubahan Browser dibatalkan.", "Backup Gagal", "OK", "Error") | Out-Null
                 return
             }
         }
-        $allowLines = @($txtChromeAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $extLines   = @($txtChromeExtAllow.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
-        $script:Config.chrome_policy.mode                = "whitelist_only"
-        $script:Config.chrome_policy.url_allowlist       = $allowLines
-        $script:Config.chrome_policy.extension_allowlist = $extLines
 
         Set-ChromePolicy -ChromeConfig $script:Config.chrome_policy -ApplyMode $listMode -DryRun:$isDry -LogCallback $script:GuiLogCallback | Out-Null
         Refresh-SnapshotsDropdown
