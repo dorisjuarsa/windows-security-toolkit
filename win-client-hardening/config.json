@@ -26,16 +26,16 @@
     "enable_openssh_server": true
   },
   "admin_account": {
-    "ensure_admin_user_exists": true,
+    "ensure_admin_user_exists": false,
     "username": "Service",
     "full_name": "Service",
     "description": "Akun Service (Administrator penuh)",
     "password_never_expires": true,
     "user_cannot_change_password": false,
-    "_keterangan_password": "Password TIDAK disimpan di config.json demi keamanan Git. SOP Install Baru: buat langsung akun 'Service' saat instalasi Windows. Jika belum ada, toolkit meminta password interaktif (SecureString)."
+    "_keterangan_password": "Pembuatan akun Service & Operator dilakukan sadar di Tab Manajemen User (Draft Template klik 2x / Tambah User). Tidak ada password di config.json/Git."
   },
   "operator_account": {
-    "ensure_operator_user_exists": true,
+    "ensure_operator_user_exists": false,
     "username": "Operator",
     "full_name": "Operator",
     "description": "Akun kerja standar harian (Role Operator)",

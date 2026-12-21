@@ -1606,16 +1606,16 @@ function Populate-UsersListView {
     }
 
     # Tampilkan baris Draft (Template) untuk akun Service / Operator yang belum dibuat di Windows
-    # agar teknisi langsung melihat akun default apa saja yang otomatis dibuat saat klik 'Terapkan Perubahan'
+    # agar teknisi bisa langsung klik 2x atau '+ Tambah User Baru' untuk membuatnya di Tab Manajemen User
     $draftSpecs = @()
-    if ($null -ne $script:Config.admin_account -and $script:Config.admin_account.ensure_admin_user_exists -eq $true) {
+    if ($null -ne $script:Config.admin_account -and $null -ne $script:Config.admin_account.username) {
         $aName = [string]$script:Config.admin_account.username
         if ($aName -ne "" -and -not $existingNames.ContainsKey($aName.ToLower())) {
             $aFull = if ($null -ne $script:Config.admin_account.full_name -and $script:Config.admin_account.full_name -ne "") { [string]$script:Config.admin_account.full_name } else { $aName }
             $draftSpecs += @{ Name = $aName; FullName = $aFull; Role = "Service"; IsAdmin = $true }
         }
     }
-    if ($null -ne $script:Config.operator_account -and $script:Config.operator_account.ensure_operator_user_exists -eq $true) {
+    if ($null -ne $script:Config.operator_account -and $null -ne $script:Config.operator_account.username) {
         $oName = [string]$script:Config.operator_account.username
         if ($oName -ne "" -and -not $existingNames.ContainsKey($oName.ToLower())) {
             $oFull = if ($null -ne $script:Config.operator_account.full_name -and $script:Config.operator_account.full_name -ne "") { [string]$script:Config.operator_account.full_name } else { $oName }
@@ -1628,7 +1628,7 @@ function Populate-UsersListView {
         $it.SubItems.Add($d.FullName) | Out-Null
         $it.SubItems.Add($d.Role) | Out-Null
         $it.SubItems.Add("Draft (Template)") | Out-Null
-        $it.SubItems.Add("Otomatis dibuat saat klik 'Terapkan Perubahan'") | Out-Null
+        $it.SubItems.Add("Klik 2x atau '+ Tambah User Baru' untuk membuat akun ini") | Out-Null
         $it.ForeColor = [System.Drawing.Color]::SteelBlue
         $it.Font = $fontItalic
         $it.Tag = New-Object PSObject -Property @{
@@ -1649,7 +1649,7 @@ function Test-SelectedUserIsDraft {
     param($UserObj)
     if ($null -ne $UserObj -and $UserObj.IsDraft -eq $true) {
         [System.Windows.Forms.MessageBox]::Show(
-            "Akun '$($UserObj.Name)' (Role: $($UserObj.Role)) masih berstatus Draft (Template) dan belum dibuat di Windows.`r`n`r`nKlik 'Terapkan Perubahan' pada tab 'Hardening Utama' untuk membuatnya otomatis (atau buat manual lewat '+ Tambah User Baru').",
+            "Akun '$($UserObj.Name)' (Role: $($UserObj.Role)) masih berstatus Draft (Template) dan belum dibuat di Windows.`r`n`r`nKlik 2x pada baris Draft ini atau klik '+ Tambah User Baru' untuk membuatnya sekarang.",
             "Akun Masih Draft (Template)",
             "OK",
             "Information"
@@ -1777,7 +1777,12 @@ function Get-ChangeDiffSummary {
     $lines = New-Object System.Collections.ArrayList
 
     if ($SkipModules -notcontains "operator") {
-        [void]$lines.Add("- Akun Kantor & RestrictRun: Verifikasi Service & Operator, Role-Based Strict App Whitelist & Blokir CMD/Regedit semua Operator")
+        $opList = @(Get-AllOperatorRoleUsernames -Config $script:Config)
+        if ($opList.Count -gt 0) {
+            [void]$lines.Add("- Kebijakan Role Operator: Terapkan Strict App Whitelist (RestrictRun) & Blokir CMD/Regedit pada ($($opList -join ', '))")
+        } else {
+            [void]$lines.Add("- Kebijakan Role Operator: AlwaysInstallElevated=0 (Info: belum ada akun Operator - buat di Tab Manajemen User)")
+        }
     }
     if ($SkipModules -notcontains "uac") {
         $cur = if ($live.Hardening.UacHardened) { "Sudah Ketat" } else { "Default" }
@@ -1942,9 +1947,15 @@ $btnUserRefresh.Add_Click({
     Update-DashboardStatus
 })
 
-$btnUserAdd.Add_Click({
+function Show-AddUserDialog {
+    param(
+        [string]$PresetUsername = "",
+        [string]$PresetFullName = "",
+        [string]$PresetRole = "Operator"
+    )
+
     $dlg = New-Object System.Windows.Forms.Form
-    $dlg.Text = "Tambah User Lokal Baru"
+    $dlg.Text = if ($PresetUsername -ne "") { "Aktifkan Akun Draft: $PresetUsername" } else { "Tambah User Lokal Baru" }
     $dlg.Size = New-Object System.Drawing.Size(420, 355)
     $dlg.StartPosition = "CenterParent"
     $dlg.FormBorderStyle = "FixedDialog"
@@ -1952,14 +1963,17 @@ $btnUserAdd.Add_Click({
     $dlg.BackColor = [System.Drawing.Color]::White; $dlg.Font = $fontNormal
 
     New-SmallLabel $dlg 16 14 370 "Username (tanpa spasi/simbol terlarang):" | Out-Null
-    $tU = New-Object System.Windows.Forms.TextBox; $tU.Location = New-Object System.Drawing.Point(16, 32); $tU.Size = New-Object System.Drawing.Size(370, 24); $dlg.Controls.Add($tU)
+    $tU = New-Object System.Windows.Forms.TextBox; $tU.Text = $PresetUsername; $tU.Location = New-Object System.Drawing.Point(16, 32); $tU.Size = New-Object System.Drawing.Size(370, 24); $dlg.Controls.Add($tU)
 
     New-SmallLabel $dlg 16 64 370 "Nama Tampilan di Layar Login (Full Name):" | Out-Null
-    $tF = New-Object System.Windows.Forms.TextBox; $tF.Location = New-Object System.Drawing.Point(16, 82); $tF.Size = New-Object System.Drawing.Size(370, 24); $dlg.Controls.Add($tF)
+    $tF = New-Object System.Windows.Forms.TextBox; $tF.Text = $PresetFullName; $tF.Location = New-Object System.Drawing.Point(16, 82); $tF.Size = New-Object System.Drawing.Size(370, 24); $dlg.Controls.Add($tF)
 
     New-SmallLabel $dlg 16 114 370 "Peran Akun (Role):" | Out-Null
     $cR = New-Object System.Windows.Forms.ComboBox; $cR.DropDownStyle = "DropDownList"; $cR.Location = New-Object System.Drawing.Point(16, 132); $cR.Size = New-Object System.Drawing.Size(370, 24)
-    $cR.Items.AddRange(@("Operator", "Service")); $cR.SelectedIndex = 0; $dlg.Controls.Add($cR)
+    $cR.Items.AddRange(@("Operator", "Service"))
+    $cR.SelectedItem = $PresetRole
+    if ($cR.SelectedIndex -lt 0) { $cR.SelectedIndex = 0 }
+    $dlg.Controls.Add($cR)
 
     New-SmallLabel $dlg 16 164 370 "Password (minimal 6 karakter):" | Out-Null
     $tP1 = New-Object System.Windows.Forms.TextBox; $tP1.UseSystemPasswordChar = $true; $tP1.Location = New-Object System.Drawing.Point(16, 182); $tP1.Size = New-Object System.Drawing.Size(370, 24); $dlg.Controls.Add($tP1)
@@ -1969,6 +1983,9 @@ $btnUserAdd.Add_Click({
 
     $bOk = New-Object System.Windows.Forms.Button; $bOk.Text = "Buat User"; $bOk.BackColor = $colorPrimary; $bOk.ForeColor = [System.Drawing.Color]::White; $bOk.FlatStyle = "Flat"; $bOk.Location = New-Object System.Drawing.Point(190, 272); $bOk.Size = New-Object System.Drawing.Size(96, 32); $dlg.Controls.Add($bOk)
     $bCn = New-Object System.Windows.Forms.Button; $bCn.Text = "Batal"; $bCn.BackColor = $colorSecondary; $bCn.ForeColor = [System.Drawing.Color]::White; $bCn.FlatStyle = "Flat"; $bCn.Location = New-Object System.Drawing.Point(294, 272); $bCn.Size = New-Object System.Drawing.Size(92, 32); $dlg.Controls.Add($bCn)
+
+    $dlg.AcceptButton = $bOk
+    $dlg.CancelButton = $bCn
 
     $bOk.Add_Click({
         if ($tU.Text.Trim() -eq "") { [System.Windows.Forms.MessageBox]::Show("Username wajib diisi.", "Validasi", "OK", "Warning") | Out-Null; return }
@@ -1997,7 +2014,27 @@ $btnUserAdd.Add_Click({
     [void]$dlg.ShowDialog($form)
     $dlg.Dispose()
     Populate-UsersListView
+    Populate-SshAllowedUsersList
     Update-DashboardStatus
+}
+
+$lvUsers.Add_DoubleClick({
+    if ($lvUsers.SelectedItems.Count -eq 0) { return }
+    $selUser = $lvUsers.SelectedItems[0].Tag
+    if ($null -ne $selUser -and $selUser.IsDraft -eq $true) {
+        Show-AddUserDialog -PresetUsername $selUser.Name -PresetFullName $selUser.FullName -PresetRole $selUser.Role
+    }
+})
+
+$btnUserAdd.Add_Click({
+    if ($lvUsers.SelectedItems.Count -gt 0) {
+        $selUser = $lvUsers.SelectedItems[0].Tag
+        if ($null -ne $selUser -and $selUser.IsDraft -eq $true) {
+            Show-AddUserDialog -PresetUsername $selUser.Name -PresetFullName $selUser.FullName -PresetRole $selUser.Role
+            return
+        }
+    }
+    Show-AddUserDialog
 })
 
 $btnUserRename.Add_Click({
@@ -2473,37 +2510,6 @@ $btnApply.Add_Click({
     )
     if ($confirm -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
-    $secAdmPw = $null
-    $secOpPw  = $null
-    if (-not $isDry -and $chkOperator.Checked) {
-        $admUser  = ""
-        $needAdm  = $false
-        if ($null -ne $script:Config.admin_account -and $script:Config.admin_account.ensure_admin_user_exists -eq $true) {
-            $admUser = $script:Config.admin_account.username
-            if ($admUser -ne "" -and $null -eq (Get-LocalUser -Name $admUser -ErrorAction SilentlyContinue)) {
-                $needAdm = $true
-            }
-        }
-
-        $opUser = ""
-        $needOp = $false
-        if ($null -ne $script:Config.operator_account -and $script:Config.operator_account.ensure_operator_user_exists -eq $true) {
-            $opUser = $script:Config.operator_account.username
-            if ($opUser -ne "" -and $null -eq (Get-LocalUser -Name $opUser -ErrorAction SilentlyContinue)) {
-                $needOp = $true
-            }
-        }
-
-        if ($needAdm -or $needOp) {
-            $pwRes = Show-AccountPasswordDialog -NeedAdmin $needAdm -AdminUsername $admUser -NeedOperator $needOp -OperatorUsername $opUser
-            if ($pwRes.Cancelled) {
-                return
-            }
-            $secAdmPw = $pwRes.AdminPassword
-            $secOpPw  = $pwRes.OperatorPassword
-        }
-    }
-
     $tabs.SelectedTab = $tabLogs
     Set-ButtonsEnabled $false
 
@@ -2515,8 +2521,6 @@ $btnApply.Add_Click({
             -OverrideUsbMode $cmbUsbModeMain.SelectedItem.ToString() `
             -OverrideChromeMode "whitelist_only" `
             -ListApplyMode $listMode `
-            -AdminPassword $secAdmPw `
-            -OperatorPassword $secOpPw `
             -Callback $script:GuiLogCallback
 
         Sync-GuiFromLiveState
