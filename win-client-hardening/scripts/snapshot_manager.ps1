@@ -40,7 +40,11 @@ $script:TrackedRegistryKeys = @(
     @{ Id = "lanmanserver_smb";  PsPath = "HKLM:\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters";   RegPath = "HKLM\SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters";   CleanBeforeImport = $false },
     @{ Id = "office_hklm";       PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Office\16.0";                     RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Office\16.0";                     CleanBeforeImport = $true  },
     @{ Id = "office_hkcu";       PsPath = "HKCU:\Software\Policies\Microsoft\Office\16.0";                     RegPath = "HKCU\Software\Policies\Microsoft\Office\16.0";                     CleanBeforeImport = $true  },
-    @{ Id = "explorer_advanced"; PsPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; RegPath = "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; CleanBeforeImport = $false }
+    @{ Id = "explorer_advanced"; PsPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; RegPath = "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"; CleanBeforeImport = $false },
+    @{ Id = "windows_feeds";     PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds";           RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds";           CleanBeforeImport = $true  },
+    @{ Id = "widgets_dsh";       PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Dsh";                             RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Dsh";                             CleanBeforeImport = $true  },
+    @{ Id = "cloud_content";     PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent";            RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent";            CleanBeforeImport = $true  },
+    @{ Id = "gamedvr_policy";    PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR";                 RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR";                 CleanBeforeImport = $true  }
 )
 
 function Write-SnapLog {

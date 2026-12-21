@@ -39,6 +39,7 @@ if (-not (Test-Path $script:GuiBackupsDir)) {
 . (Join-Path $guiScriptDir "user_manager.ps1")
 . (Join-Path $guiScriptDir "apply_hardening.ps1")
 . (Join-Path $guiScriptDir "rollback.ps1")
+. (Join-Path $guiScriptDir "utility_tweak.ps1")
 
 # ==============================================================================
 # INISIALISASI DATA SISTEM, LIVE STATE & KONFIGURASI
@@ -227,6 +228,7 @@ $tabUsers   = New-Object System.Windows.Forms.TabPage("Manajemen User")
 $tabUsbChr  = New-Object System.Windows.Forms.TabPage("USB & Chrome")
 $tabNet     = New-Object System.Windows.Forms.TabPage("Firewall & SSH")
 $tabApps    = New-Object System.Windows.Forms.TabPage("Whitelist App")
+$tabUtility = New-Object System.Windows.Forms.TabPage("Optimasi & Utility")
 $tabRestore = New-Object System.Windows.Forms.TabPage("Backup & Rollback")
 $tabLogs    = New-Object System.Windows.Forms.TabPage("Log Eksekusi")
 
@@ -235,6 +237,7 @@ $tabUsers.BackColor   = $colorCardBg
 $tabUsbChr.BackColor  = $colorCardBg
 $tabNet.BackColor     = $colorCardBg
 $tabApps.BackColor    = $colorCardBg
+$tabUtility.BackColor = $colorCardBg
 $tabRestore.BackColor = $colorCardBg
 $tabLogs.BackColor    = $colorCardBg
 
@@ -243,12 +246,13 @@ $tabs.TabPages.Add($tabUsers)
 $tabs.TabPages.Add($tabUsbChr)
 $tabs.TabPages.Add($tabNet)
 $tabs.TabPages.Add($tabApps)
+$tabs.TabPages.Add($tabUtility)
 $tabs.TabPages.Add($tabRestore)
 $tabs.TabPages.Add($tabLogs)
 
 # Penting di WinForms: set ukuran awal setiap TabPage sebelum Anchor Bottom dipasang,
 # agar tab yang belum pernah diklik tidak menggeser tombol bawah keluar layar saat dibuka pertama kali
-foreach ($tp in @($tabMain, $tabUsers, $tabUsbChr, $tabNet, $tabApps, $tabRestore, $tabLogs)) {
+foreach ($tp in @($tabMain, $tabUsers, $tabUsbChr, $tabNet, $tabApps, $tabUtility, $tabRestore, $tabLogs)) {
     $tp.Size = New-Object System.Drawing.Size(1040, 492)
 }
 
@@ -1030,6 +1034,91 @@ $lblUserHint.Size = New-Object System.Drawing.Size(820, 20)
 $grpUserActions.Controls.Add($lblUserHint)
 
 # ==============================================================================
+# TAB OPTIMASI & UTILITY (HEMAT RAM - AUTO LIVE SCAN SAAT TAB DIBUKA)
+# ==============================================================================
+$lblUtilLiveBanner = New-Object System.Windows.Forms.Label
+$lblUtilLiveBanner.Text = "Live Scan Otomatis: Memuat kondisi optimasi PC saat ini..."
+$lblUtilLiveBanner.Font = $fontBold
+$lblUtilLiveBanner.ForeColor = [System.Drawing.Color]::FromArgb(15, 118, 110)
+$lblUtilLiveBanner.Location = New-Object System.Drawing.Point(16, 14)
+$lblUtilLiveBanner.Size = New-Object System.Drawing.Size(1008, 22)
+$tabUtility.Controls.Add($lblUtilLiveBanner)
+
+$grpUtilTweaks = New-Object System.Windows.Forms.GroupBox
+$grpUtilTweaks.Text = "Optimasi Performa & Hemat RAM Windows 10/11 (Centang = Matikan Fitur Berat | Hapus Centang = Default Windows)"
+$grpUtilTweaks.Font = $fontBold
+$grpUtilTweaks.Location = New-Object System.Drawing.Point(14, 42)
+$grpUtilTweaks.Size = New-Object System.Drawing.Size(1012, 294)
+$tabUtility.Controls.Add($grpUtilTweaks)
+
+function New-UtilCheckbox {
+    param([int]$Y, [string]$Text)
+    $cb = New-Object System.Windows.Forms.CheckBox
+    $cb.Text = $Text
+    $cb.UseMnemonic = $false
+    $cb.Font = $fontNormal
+    $cb.Location = New-Object System.Drawing.Point(20, $Y)
+    $cb.Size = New-Object System.Drawing.Size(968, 26)
+    $grpUtilTweaks.Controls.Add($cb)
+    return $cb
+}
+
+$chkUtilAnim   = New-UtilCheckbox -Y 32  -Text "1. Matikan Animasi Jendela (Minimize/Maximize & Taskbar; font tetap halus untuk Accurate/Office)"
+$chkUtilSearch = New-UtilCheckbox -Y 74  -Text "2. Sembunyikan Kotak Pencarian di Taskbar (Start Menu tetap bisa cari aplikasi)"
+$chkUtilNews   = New-UtilCheckbox -Y 116 -Text "3. Matikan News & Interests (Win 10) / Widgets (Win 11) - Hemat RAM ~150-300 MB"
+$chkUtilBing   = New-UtilCheckbox -Y 158 -Text "4. Matikan Pencarian Web / Bing di Start Menu (Pencarian lokal lebih cepat)"
+$chkUtilTips   = New-UtilCheckbox -Y 200 -Text "5. Matikan Tips, Saran Aplikasi & Iklan Windows (Start Menu, Settings & Pop-up)"
+$chkUtilGame   = New-UtilCheckbox -Y 242 -Text "6. Matikan Xbox Game Bar & Game DVR (Hapus perekam layar game bawaan)"
+
+$chkUtilRestartExp = New-Object System.Windows.Forms.CheckBox
+$chkUtilRestartExp.Text = "Restart Windows Explorer otomatis setelah diterapkan (perubahan Taskbar & Animasi langsung terlihat)"
+$chkUtilRestartExp.UseMnemonic = $false
+$chkUtilRestartExp.Font = $fontBold
+$chkUtilRestartExp.ForeColor = [System.Drawing.Color]::FromArgb(3, 105, 161)
+$chkUtilRestartExp.Checked = $true
+$chkUtilRestartExp.Location = New-Object System.Drawing.Point(18, 350)
+$chkUtilRestartExp.Size = New-Object System.Drawing.Size(980, 24)
+$tabUtility.Controls.Add($chkUtilRestartExp)
+
+$btnUtilApply = New-Object System.Windows.Forms.Button
+$btnUtilApply.Text = "Terapkan Optimasi"
+$btnUtilApply.Font = $fontBold
+$btnUtilApply.BackColor = $colorPrimary
+$btnUtilApply.ForeColor = [System.Drawing.Color]::White
+$btnUtilApply.FlatStyle = "Flat"
+$btnUtilApply.Location = New-Object System.Drawing.Point(14, 386)
+$btnUtilApply.Size = New-Object System.Drawing.Size(210, 38)
+$tabUtility.Controls.Add($btnUtilApply)
+
+$btnUtilCheckAll = New-Object System.Windows.Forms.Button
+$btnUtilCheckAll.Text = "Centang Semua (Hemat RAM)"
+$btnUtilCheckAll.Font = $fontNormal
+$btnUtilCheckAll.BackColor = [System.Drawing.Color]::FromArgb(3, 105, 161)
+$btnUtilCheckAll.ForeColor = [System.Drawing.Color]::White
+$btnUtilCheckAll.FlatStyle = "Flat"
+$btnUtilCheckAll.Location = New-Object System.Drawing.Point(236, 386)
+$btnUtilCheckAll.Size = New-Object System.Drawing.Size(220, 38)
+$tabUtility.Controls.Add($btnUtilCheckAll)
+
+$btnUtilUncheckAll = New-Object System.Windows.Forms.Button
+$btnUtilUncheckAll.Text = "Hapus Semua Centang (Default)"
+$btnUtilUncheckAll.Font = $fontNormal
+$btnUtilUncheckAll.BackColor = $colorSecondary
+$btnUtilUncheckAll.ForeColor = [System.Drawing.Color]::White
+$btnUtilUncheckAll.FlatStyle = "Flat"
+$btnUtilUncheckAll.Location = New-Object System.Drawing.Point(468, 386)
+$btnUtilUncheckAll.Size = New-Object System.Drawing.Size(230, 38)
+$tabUtility.Controls.Add($btnUtilUncheckAll)
+
+$lblUtilHint = New-Object System.Windows.Forms.Label
+$lblUtilHint.Text = "Aman & Reversibel: Murni Registry resmi Windows (tidak menghapus fitur OS). Otomatis berlaku untuk akun Service & seluruh akun Operator, dilengkapi Backup Snapshot."
+$lblUtilHint.Font = $fontNormal
+$lblUtilHint.ForeColor = [System.Drawing.Color]::DimGray
+$lblUtilHint.Location = New-Object System.Drawing.Point(16, 434)
+$lblUtilHint.Size = New-Object System.Drawing.Size(1004, 24)
+$tabUtility.Controls.Add($lblUtilHint)
+
+# ==============================================================================
 # TAB BARU: BACKUP & ROLLBACK (UTAMA: EXACT SNAPSHOT | CADANGAN: RESET DEFAULT)
 # ==============================================================================
 $grpSnapPrimary = New-Object System.Windows.Forms.GroupBox
@@ -1702,6 +1791,33 @@ function Get-UsbModeFromCheckboxes {
     return "Disable"
 }
 
+function Sync-UtilityTabFromLiveState {
+    $u = Get-UtilityTweakLiveState
+    $chkUtilAnim.Checked   = $u.DisableAnimations
+    $chkUtilSearch.Checked = $u.HideTaskbarSearch
+    $chkUtilNews.Checked   = $u.DisableNewsWidgets
+    $chkUtilBing.Checked   = $u.DisableBingSearch
+    $chkUtilTips.Checked   = $u.DisableTipsAds
+    $chkUtilGame.Checked   = $u.DisableGameBarDvr
+
+    $tagAnim = if ($u.DisableAnimations)  { "Aktif di PC" } else { "Default Windows" }
+    $tagSrch = if ($u.HideTaskbarSearch)  { "Aktif di PC" } else { "Default Windows" }
+    $tagNews = if ($u.DisableNewsWidgets) { "Aktif di PC" } else { "Default Windows" }
+    $tagBing = if ($u.DisableBingSearch)  { "Aktif di PC" } else { "Default Windows" }
+    $tagTips = if ($u.DisableTipsAds)     { "Aktif di PC" } else { "Default Windows" }
+    $tagGame = if ($u.DisableGameBarDvr)  { "Aktif di PC" } else { "Default Windows" }
+
+    $chkUtilAnim.Text   = "1. Matikan Animasi Jendela (Minimize/Maximize & Taskbar; font tetap halus)  [$tagAnim]"
+    $chkUtilSearch.Text = "2. Sembunyikan Kotak Pencarian di Taskbar (Start Menu tetap bisa cari)  [$tagSrch]"
+    $chkUtilNews.Text   = "3. Matikan News & Interests (Win 10) / Widgets (Win 11) - Hemat RAM  [$tagNews]"
+    $chkUtilBing.Text   = "4. Matikan Pencarian Web / Bing di Start Menu (Pencarian lokal cepat)  [$tagBing]"
+    $chkUtilTips.Text   = "5. Matikan Tips, Saran Aplikasi & Iklan Windows (Start / Settings)  [$tagTips]"
+    $chkUtilGame.Text   = "6. Matikan Xbox Game Bar & Game DVR (Hapus perekam layar game)  [$tagGame]"
+
+    $nowStr = Get-Date -Format "HH:mm:ss"
+    $lblUtilLiveBanner.Text = ("Live Scan Otomatis ({0}): {1} / {2} optimasi hemat RAM sedang aktif pada PC ini." -f $nowStr, $u.ActiveCount, $u.TotalCount)
+}
+
 function Sync-GuiFromLiveState {
     $script:LiveState = Get-LiveSystemState
     $h = $script:LiveState.Hardening
@@ -1761,6 +1877,7 @@ function Sync-GuiFromLiveState {
 
     Populate-UsersListView
     Populate-SshAllowedUsersList
+    Sync-UtilityTabFromLiveState
     Refresh-SnapshotsDropdown
 }
 
@@ -1850,6 +1967,9 @@ function Set-ButtonsEnabled {
     $btnUserResetPw.Enabled     = $Enabled
     $btnUserToggle.Enabled      = $Enabled
     $btnUserDelete.Enabled      = $Enabled
+    $btnUtilApply.Enabled       = $Enabled
+    $btnUtilCheckAll.Enabled    = $Enabled
+    $btnUtilUncheckAll.Enabled  = $Enabled
     [System.Windows.Forms.Application]::DoEvents()
 }
 
@@ -1882,6 +2002,7 @@ $btnRefresh.Add_Click({
     Update-DashboardStatus
     Populate-UsersListView
     Populate-SshAllowedUsersList
+    Sync-UtilityTabFromLiveState
     Refresh-SnapshotsDropdown
 })
 
@@ -3188,6 +3309,64 @@ $btnRevertChrome.Add_Click({
     }
 })
 
+# Event Auto Live Scan setiap kali Tab 'Optimasi & Utility' dibuka (nol perlu klik tombol Scan!)
+$tabs.Add_SelectedIndexChanged({
+    if ($tabs.SelectedTab -eq $tabUtility) {
+        Sync-UtilityTabFromLiveState
+    }
+})
+
+$btnUtilCheckAll.Add_Click({
+    $chkUtilAnim.Checked   = $true
+    $chkUtilSearch.Checked = $true
+    $chkUtilNews.Checked   = $true
+    $chkUtilBing.Checked   = $true
+    $chkUtilTips.Checked   = $true
+    $chkUtilGame.Checked   = $true
+})
+
+$btnUtilUncheckAll.Add_Click({
+    $chkUtilAnim.Checked   = $false
+    $chkUtilSearch.Checked = $false
+    $chkUtilNews.Checked   = $false
+    $chkUtilBing.Checked   = $false
+    $chkUtilTips.Checked   = $false
+    $chkUtilGame.Checked   = $false
+})
+
+$btnUtilApply.Add_Click({
+    $isDry = $chkDryRun.Checked
+    $tabs.SelectedTab = $tabLogs
+    Set-ButtonsEnabled $false
+    try {
+        if (-not $isDry) {
+            $snap = New-SystemBackupSnapshot -Reason "Sebelum Terapkan Optimasi & Utility" -Callback $script:GuiLogCallback
+            if (-not $snap.Success) {
+                [System.Windows.Forms.MessageBox]::Show("FAIL-SAFE: Backup gagal dibuat, perubahan Optimasi dibatalkan.", "Backup Gagal", "OK", "Error") | Out-Null
+                return
+            }
+        }
+        $ok = Set-UtilityTweaks `
+            -DisableAnimations:$chkUtilAnim.Checked `
+            -HideTaskbarSearch:$chkUtilSearch.Checked `
+            -DisableNewsWidgets:$chkUtilNews.Checked `
+            -DisableBingSearch:$chkUtilBing.Checked `
+            -DisableTipsAds:$chkUtilTips.Checked `
+            -DisableGameBarDvr:$chkUtilGame.Checked `
+            -RestartExplorer:$chkUtilRestartExp.Checked `
+            -DryRun:$isDry `
+            -Callback $script:GuiLogCallback
+
+        Sync-UtilityTabFromLiveState
+        Refresh-SnapshotsDropdown
+        if ($ok) {
+            [System.Windows.Forms.MessageBox]::Show("Optimasi & Utility selesai diterapkan ke Service dan seluruh akun Operator!", "Optimasi Selesai", "OK", "Information") | Out-Null
+        }
+    } finally {
+        Set-ButtonsEnabled $true
+    }
+})
+
 # ==============================================================================
 # LAYOUT RESPONSIF (RESIZABLE & MAXIMIZE - LEGA DI LAYAR BESAR MAUPUN LAPTOP)
 # ==============================================================================
@@ -3267,7 +3446,19 @@ $btnEditLocalConfig.Anchor   = $aBL
 $btnEditConfig.Anchor        = $aBL
 $btnReloadConfig.Anchor      = $aBL
 
-# Tab 6: Backup & Rollback
+# Tab 6: Optimasi & Utility
+$lblUtilLiveBanner.Anchor = $aTLR
+$grpUtilTweaks.Anchor     = $aTLR
+$chkUtilAnim.Anchor       = $aTLR
+$chkUtilSearch.Anchor     = $aTLR
+$chkUtilNews.Anchor       = $aTLR
+$chkUtilBing.Anchor       = $aTLR
+$chkUtilTips.Anchor       = $aTLR
+$chkUtilGame.Anchor       = $aTLR
+$chkUtilRestartExp.Anchor = $aTLR
+$lblUtilHint.Anchor       = $aTLR
+
+# Tab 7: Backup & Rollback
 $grpSnapPrimary.Anchor  = $aTLR
 $cmbSnapshots.Anchor    = $aTLR
 $btnRefreshSnaps.Anchor = $aTR

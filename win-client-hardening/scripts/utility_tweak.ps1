@@ -1,0 +1,356 @@
+<#
+.SYNOPSIS
+    Modul Optimasi & Utility Windows 10/11 (Pro & Home) - Berbasis Live State 2-Arah.
+.DESCRIPTION
+    Menyediakan 6 optimasi performa & tampilan kantor yang 100% aman, berbasis Registry
+    resmi Windows, reversibel (bisa diaktifkan/dikembalikan ke default kapan saja),
+    dan otomatis diterapkan ke akun Service (aktif) serta seluruh akun ber-Role Operator:
+      1. Matikan Animasi Jendela (Minimize/Maximize & Taskbar, font tetap tajam)
+      2. Sembunyikan Kotak Pencarian di Taskbar
+      3. Matikan News & Interests (Win 10) / Widgets (Win 11)
+      4. Matikan Pencarian Web / Bing di Start Menu
+      5. Matikan Tips & Iklan Windows (Start/Settings/Lock Screen)
+      6. Matikan Xbox Game Bar & Game DVR
+#>
+
+function Write-UtilLog {
+    param(
+        [string]$Message,
+        [ValidateSet("INFO", "OK", "WARN", "ERROR", "SIMULASI")]
+        [string]$Level = "INFO",
+        [scriptblock]$Callback = $null
+    )
+
+    if ($null -ne $Callback) {
+        & $Callback "[UTILITY] $Message" $Level
+    } else {
+        Write-Host "[$Level] [UTILITY] $Message"
+    }
+}
+
+function Get-UtilityRegValue {
+    param(
+        [string]$Path,
+        [string]$Name,
+        $Default = $null
+    )
+    try {
+        if (Test-Path $Path) {
+            $p = Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue
+            if ($null -ne $p -and $null -ne $p.$Name) { return $p.$Name }
+        }
+    } catch {}
+    return $Default
+}
+
+# ==============================================================================
+# SCAN KONDISI LIVE 6 OPTIMASI WINDOWS SAAT INI (2-ARAH)
+# ==============================================================================
+function Get-UtilityTweakLiveState {
+    # 1. Animasi Jendela
+    $minAnim = Get-UtilityRegValue -Path "HKCU:\Control Panel\Desktop\WindowMetrics" -Name "MinAnimate" -Default "1"
+    $taskAnim = Get-UtilityRegValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" -Name "TaskbarAnimations" -Default 1
+    $animDisabled = (([string]$minAnim) -eq "0" -or ([int]$taskAnim) -eq 0)
+
+    # 2. Kotak Pencarian di Taskbar
+    $searchMode = Get-UtilityRegValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" -Name "SearchboxTaskbarMode" -Default 2
+    $searchHidden = (([int]$searchMode) -eq 0)
+
+    # 3. News & Interests (Win 10) / Widgets (Win 11)
+    $feedsPol  = Get-UtilityRegValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds" -Name "EnableFeeds" -Default 1
+    $dshPol    = Get-UtilityRegValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Dsh" -Name "AllowNewsAndInterests" -Default 1
+    $feedsView = Get-UtilityRegValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Feeds" -Name "ShellFeedsTaskbarViewMode" -Default 0
+    $newsDisabled = (([int]$feedsPol) -eq 0 -or ([int]$dshPol) -eq 0 -or ([int]$feedsView) -eq 2)
+
+    # 4. Pencarian Web / Bing di Start Menu
+    $bingLm   = Get-UtilityRegValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer" -Name "DisableSearchBoxSuggestions" -Default 0
+    $bingCu   = Get-UtilityRegValue -Path "HKCU:\Software\Policies\Microsoft\Windows\Explorer" -Name "DisableSearchBoxSuggestions" -Default 0
+    $bingEn   = Get-UtilityRegValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Search" -Name "BingSearchEnabled" -Default 1
+    $bingDisabled = (([int]$bingLm) -eq 1 -or ([int]$bingCu) -eq 1 -or ([int]$bingEn) -eq 0)
+
+    # 5. Tips & Iklan Windows
+    $ccCons   = Get-UtilityRegValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent" -Name "DisableWindowsConsumerFeatures" -Default 0
+    $softLand = Get-UtilityRegValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager" -Name "SoftLandingEnabled" -Default 1
+    $tipsDisabled = (([int]$ccCons) -eq 1 -or ([int]$softLand) -eq 0)
+
+    # 6. Xbox Game Bar & Game DVR
+    $dvrPol   = Get-UtilityRegValue -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR" -Name "AllowGameDVR" -Default 1
+    $dvrApp   = Get-UtilityRegValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Name "AppCaptureEnabled" -Default 1
+    $gameDisabled = (([int]$dvrPol) -eq 0 -or ([int]$dvrApp) -eq 0)
+
+    $activeCount = 0
+    foreach ($flag in @($animDisabled, $searchHidden, $newsDisabled, $bingDisabled, $tipsDisabled, $gameDisabled)) {
+        if ($flag) { $activeCount++ }
+    }
+
+    return New-Object PSObject -Property @{
+        DisableAnimations   = [bool]$animDisabled
+        HideTaskbarSearch   = [bool]$searchHidden
+        DisableNewsWidgets  = [bool]$newsDisabled
+        DisableBingSearch   = [bool]$bingDisabled
+        DisableTipsAds      = [bool]$tipsDisabled
+        DisableGameBarDvr   = [bool]$gameDisabled
+        ActiveCount         = $activeCount
+        TotalCount          = 6
+    }
+}
+
+# ==============================================================================
+# HELPER TERAPKAN KEBIJAKAN USER-HIVE (UNTUK HKCU AKTIF MAUPUN NTUSER.DAT OPERATOR)
+# ==============================================================================
+function Set-UtilityTweaksOnHive {
+    param(
+        [string]$HiveRoot,
+        [bool]$DisableAnimations,
+        [bool]$HideTaskbarSearch,
+        [bool]$DisableNewsWidgets,
+        [bool]$DisableBingSearch,
+        [bool]$DisableTipsAds,
+        [bool]$DisableGameBarDvr
+    )
+
+    # 1. Animasi Jendela (pertahankan FontSmoothing=2 agar teks Accurate/Office tetap tajam)
+    $wmPath  = Join-Path $HiveRoot "Control Panel\Desktop\WindowMetrics"
+    $dkPath  = Join-Path $HiveRoot "Control Panel\Desktop"
+    $advPath = Join-Path $HiveRoot "Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+    if (-not (Test-Path $wmPath))  { New-Item -Path $wmPath  -Force | Out-Null }
+    if (-not (Test-Path $dkPath))  { New-Item -Path $dkPath  -Force | Out-Null }
+    if (-not (Test-Path $advPath)) { New-Item -Path $advPath -Force | Out-Null }
+
+    if ($DisableAnimations) {
+        Set-ItemProperty -Path $wmPath  -Name "MinAnimate"        -Value "0" -Type String -Force
+        Set-ItemProperty -Path $dkPath  -Name "MenuShowDelay"     -Value "0" -Type String -Force
+        Set-ItemProperty -Path $dkPath  -Name "FontSmoothing"     -Value "2" -Type String -Force
+        Set-ItemProperty -Path $advPath -Name "TaskbarAnimations" -Value 0   -Type DWord  -Force
+        Set-ItemProperty -Path $advPath -Name "ListviewAlphaSelect" -Value 0 -Type DWord  -Force
+    } else {
+        Set-ItemProperty -Path $wmPath  -Name "MinAnimate"        -Value "1"   -Type String -Force
+        Set-ItemProperty -Path $dkPath  -Name "MenuShowDelay"     -Value "400" -Type String -Force
+        Set-ItemProperty -Path $advPath -Name "TaskbarAnimations" -Value 1     -Type DWord  -Force
+        Set-ItemProperty -Path $advPath -Name "ListviewAlphaSelect" -Value 1   -Type DWord  -Force
+    }
+
+    # 2. Sembunyikan Kotak Pencarian Taskbar
+    $srchPath = Join-Path $HiveRoot "Software\Microsoft\Windows\CurrentVersion\Search"
+    if (-not (Test-Path $srchPath)) { New-Item -Path $srchPath -Force | Out-Null }
+    if ($HideTaskbarSearch) {
+        Set-ItemProperty -Path $srchPath -Name "SearchboxTaskbarMode" -Value 0 -Type DWord -Force
+    } else {
+        Set-ItemProperty -Path $srchPath -Name "SearchboxTaskbarMode" -Value 2 -Type DWord -Force
+    }
+
+    # 3. News & Interests / Widgets (sisi user)
+    $feedsPath = Join-Path $HiveRoot "Software\Microsoft\Windows\CurrentVersion\Feeds"
+    if (-not (Test-Path $feedsPath)) { New-Item -Path $feedsPath -Force | Out-Null }
+    if ($DisableNewsWidgets) {
+        Set-ItemProperty -Path $feedsPath -Name "ShellFeedsTaskbarViewMode" -Value 2 -Type DWord -Force
+        Set-ItemProperty -Path $feedsPath -Name "IsFeedsAvailable"          -Value 0 -Type DWord -Force
+    } else {
+        Set-ItemProperty -Path $feedsPath -Name "ShellFeedsTaskbarViewMode" -Value 0 -Type DWord -Force
+        Remove-ItemProperty -Path $feedsPath -Name "IsFeedsAvailable" -ErrorAction SilentlyContinue
+    }
+
+    # 4. Pencarian Web / Bing di Start Menu (sisi user)
+    $expPolPath = Join-Path $HiveRoot "Software\Policies\Microsoft\Windows\Explorer"
+    if ($DisableBingSearch) {
+        if (-not (Test-Path $expPolPath)) { New-Item -Path $expPolPath -Force | Out-Null }
+        Set-ItemProperty -Path $expPolPath -Name "DisableSearchBoxSuggestions" -Value 1 -Type DWord -Force
+        Set-ItemProperty -Path $srchPath   -Name "BingSearchEnabled"           -Value 0 -Type DWord -Force
+    } else {
+        if (Test-Path $expPolPath) {
+            Remove-ItemProperty -Path $expPolPath -Name "DisableSearchBoxSuggestions" -ErrorAction SilentlyContinue
+        }
+        Remove-ItemProperty -Path $srchPath -Name "BingSearchEnabled" -ErrorAction SilentlyContinue
+    }
+
+    # 5. Tips & Iklan Windows (sisi user)
+    $cdmPath = Join-Path $HiveRoot "Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
+    if (-not (Test-Path $cdmPath)) { New-Item -Path $cdmPath -Force | Out-Null }
+    $adKeys = @(
+        "SoftLandingEnabled",
+        "SystemPaneSuggestionsEnabled",
+        "SilentInstalledAppsEnabled",
+        "SubscribedContent-338388Enabled",
+        "SubscribedContent-338389Enabled",
+        "SubscribedContent-338393Enabled",
+        "SubscribedContent-353694Enabled",
+        "SubscribedContent-353696Enabled",
+        "SubscribedContent-310093Enabled"
+    )
+    if ($DisableTipsAds) {
+        foreach ($ak in $adKeys) {
+            Set-ItemProperty -Path $cdmPath -Name $ak -Value 0 -Type DWord -Force
+        }
+    } else {
+        Set-ItemProperty -Path $cdmPath -Name "SoftLandingEnabled"            -Value 1 -Type DWord -Force
+        Set-ItemProperty -Path $cdmPath -Name "SystemPaneSuggestionsEnabled"  -Value 1 -Type DWord -Force
+        Set-ItemProperty -Path $cdmPath -Name "SubscribedContent-338389Enabled" -Value 1 -Type DWord -Force
+    }
+
+    # 6. Xbox Game Bar & Game DVR (sisi user)
+    $dvrCuPath  = Join-Path $HiveRoot "Software\Microsoft\Windows\CurrentVersion\GameDVR"
+    $gcsPath    = Join-Path $HiveRoot "System\GameConfigStore"
+    if (-not (Test-Path $dvrCuPath)) { New-Item -Path $dvrCuPath -Force | Out-Null }
+    if (-not (Test-Path $gcsPath))   { New-Item -Path $gcsPath   -Force | Out-Null }
+    if ($DisableGameBarDvr) {
+        Set-ItemProperty -Path $dvrCuPath -Name "AppCaptureEnabled" -Value 0 -Type DWord -Force
+        Set-ItemProperty -Path $gcsPath   -Name "GameDVR_Enabled"   -Value 0 -Type DWord -Force
+    } else {
+        Set-ItemProperty -Path $dvrCuPath -Name "AppCaptureEnabled" -Value 1 -Type DWord -Force
+        Set-ItemProperty -Path $gcsPath   -Name "GameDVR_Enabled"   -Value 1 -Type DWord -Force
+    }
+}
+
+# ==============================================================================
+# TERAPKAN 6 OPTIMASI KE HKLM + AKUN AKTIF + SELURUH AKUN LOKAL NON-BUILT-IN
+# ==============================================================================
+function Set-UtilityTweaks {
+    param(
+        [bool]$DisableAnimations,
+        [bool]$HideTaskbarSearch,
+        [bool]$DisableNewsWidgets,
+        [bool]$DisableBingSearch,
+        [bool]$DisableTipsAds,
+        [bool]$DisableGameBarDvr,
+        [switch]$RestartExplorer,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    if ($DryRun) {
+        Write-UtilLog "[SIMULASI] AnimasiOff=$DisableAnimations | SembunyiSearch=$HideTaskbarSearch | NewsOff=$DisableNewsWidgets | BingOff=$DisableBingSearch | TipsIklanOff=$DisableTipsAds | GameBarOff=$DisableGameBarDvr" "SIMULASI" $Callback
+        return $true
+    }
+
+    try {
+        # A. Kebijakan Level Mesin (HKLM) - berlaku langsung ke semua akun (Service & Operator)
+        $feedsLm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds"
+        $dshLm   = "HKLM:\SOFTWARE\Policies\Microsoft\Dsh"
+        if ($DisableNewsWidgets) {
+            if (-not (Test-Path $feedsLm)) { New-Item -Path $feedsLm -Force | Out-Null }
+            if (-not (Test-Path $dshLm))   { New-Item -Path $dshLm   -Force | Out-Null }
+            Set-ItemProperty -Path $feedsLm -Name "EnableFeeds"           -Value 0 -Type DWord -Force
+            Set-ItemProperty -Path $dshLm   -Name "AllowNewsAndInterests" -Value 0 -Type DWord -Force
+        } else {
+            if (Test-Path $feedsLm) { Remove-ItemProperty -Path $feedsLm -Name "EnableFeeds"           -ErrorAction SilentlyContinue }
+            if (Test-Path $dshLm)   { Remove-ItemProperty -Path $dshLm   -Name "AllowNewsAndInterests" -ErrorAction SilentlyContinue }
+        }
+
+        $expLm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Explorer"
+        if ($DisableBingSearch) {
+            if (-not (Test-Path $expLm)) { New-Item -Path $expLm -Force | Out-Null }
+            Set-ItemProperty -Path $expLm -Name "DisableSearchBoxSuggestions" -Value 1 -Type DWord -Force
+        } else {
+            if (Test-Path $expLm) { Remove-ItemProperty -Path $expLm -Name "DisableSearchBoxSuggestions" -ErrorAction SilentlyContinue }
+        }
+
+        $ccLm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent"
+        if ($DisableTipsAds) {
+            if (-not (Test-Path $ccLm)) { New-Item -Path $ccLm -Force | Out-Null }
+            Set-ItemProperty -Path $ccLm -Name "DisableWindowsConsumerFeatures" -Value 1 -Type DWord -Force
+            Set-ItemProperty -Path $ccLm -Name "DisableSoftLanding"             -Value 1 -Type DWord -Force
+        } else {
+            if (Test-Path $ccLm) {
+                Remove-ItemProperty -Path $ccLm -Name "DisableWindowsConsumerFeatures" -ErrorAction SilentlyContinue
+                Remove-ItemProperty -Path $ccLm -Name "DisableSoftLanding"             -ErrorAction SilentlyContinue
+            }
+        }
+
+        $dvrLm = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR"
+        if ($DisableGameBarDvr) {
+            if (-not (Test-Path $dvrLm)) { New-Item -Path $dvrLm -Force | Out-Null }
+            Set-ItemProperty -Path $dvrLm -Name "AllowGameDVR" -Value 0 -Type DWord -Force
+        } else {
+            if (Test-Path $dvrLm) { Remove-ItemProperty -Path $dvrLm -Name "AllowGameDVR" -ErrorAction SilentlyContinue }
+        }
+
+        # B. Terapkan ke akun yang sedang login (HKCU)
+        Set-UtilityTweaksOnHive -HiveRoot "HKCU:" `
+            -DisableAnimations:$DisableAnimations `
+            -HideTaskbarSearch:$HideTaskbarSearch `
+            -DisableNewsWidgets:$DisableNewsWidgets `
+            -DisableBingSearch:$DisableBingSearch `
+            -DisableTipsAds:$DisableTipsAds `
+            -DisableGameBarDvr:$DisableGameBarDvr
+
+        $syncedUsers = @($env:USERNAME)
+
+        # C. Terapkan juga ke profil seluruh akun lokal non-built-in lainnya (misal Operator)
+        $allLocal = Get-LocalUser -ErrorAction SilentlyContinue
+        foreach ($u in $allLocal) {
+            if ($u.Name -ieq $env:USERNAME) { continue }
+            $sidStr = if ($null -ne $u.SID) { $u.SID.Value } else { "" }
+            $isBuiltIn = ($sidStr -match "-(500|501|503|504)$" -or $u.Name -in @("Administrator", "Guest", "DefaultAccount", "WDAGUtilityAccount"))
+            if ($isBuiltIn -or $sidStr -eq "") { continue }
+
+            $loadedPath   = "Registry::HKEY_USERS\$sidStr"
+            $tempMountKey = "HKU\WCH_UtilOp"
+            $mountedTemp  = $false
+            $hiveRoot     = ""
+
+            try {
+                if (Test-Path $loadedPath) {
+                    $hiveRoot = $loadedPath
+                } else {
+                    $plKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sidStr"
+                    if (Test-Path $plKey) {
+                        $pDir = (Get-ItemProperty -Path $plKey -Name "ProfileImagePath" -ErrorAction SilentlyContinue).ProfileImagePath
+                        $ntu  = if (-not [string]::IsNullOrWhiteSpace($pDir)) { Join-Path $pDir "NTUSER.DAT" } else { "" }
+                        if ($ntu -ne "" -and (Test-Path $ntu)) {
+                            $lp = Start-Process -FilePath "reg.exe" -ArgumentList @("load", $tempMountKey, "`"$ntu`"") -Wait -PassThru -WindowStyle Hidden
+                            if ($lp.ExitCode -eq 0) {
+                                $mountedTemp = $true
+                                $hiveRoot = "Registry::HKEY_USERS\WCH_UtilOp"
+                            }
+                        }
+                    }
+                }
+
+                if ($hiveRoot -ne "") {
+                    Set-UtilityTweaksOnHive -HiveRoot $hiveRoot `
+                        -DisableAnimations:$DisableAnimations `
+                        -HideTaskbarSearch:$HideTaskbarSearch `
+                        -DisableNewsWidgets:$DisableNewsWidgets `
+                        -DisableBingSearch:$DisableBingSearch `
+                        -DisableTipsAds:$DisableTipsAds `
+                        -DisableGameBarDvr:$DisableGameBarDvr
+                    $syncedUsers += $u.Name
+                }
+            } catch {
+                Write-UtilLog "Peringatan sinkronisasi optimasi ke profil '$($u.Name)': $($_.Exception.Message)" "WARN" $Callback
+            } finally {
+                if ($mountedTemp) {
+                    for ($try = 1; $try -le 3; $try++) {
+                        [GC]::Collect()
+                        [GC]::WaitForPendingFinalizers()
+                        Start-Sleep -Milliseconds 300
+                        $up = Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -PassThru -WindowStyle Hidden
+                        if ($up.ExitCode -eq 0) { break }
+                    }
+                }
+            }
+        }
+
+        Write-UtilLog ("Optimasi berhasil diterapkan ke profil: {0}" -f ($syncedUsers -join ", ")) "OK" $Callback
+        Write-UtilLog "Ringkasan: AnimasiOff=$DisableAnimations, SembunyiSearch=$HideTaskbarSearch, NewsOff=$DisableNewsWidgets, BingOff=$DisableBingSearch, TipsIklanOff=$DisableTipsAds, GameBarOff=$DisableGameBarDvr" "OK" $Callback
+
+        if ($RestartExplorer) {
+            Write-UtilLog "Me-restart Windows Explorer agar perubahan Taskbar & Animasi langsung terlihat..." "INFO" $Callback
+            try {
+                Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+                Start-Sleep -Milliseconds 700
+                if ($null -eq (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {
+                    Start-Process explorer.exe
+                }
+                Write-UtilLog "Windows Explorer berhasil direfresh." "OK" $Callback
+            } catch {
+                Write-UtilLog "Peringatan saat refresh Explorer: $($_.Exception.Message)" "WARN" $Callback
+            }
+        }
+
+        return $true
+    } catch {
+        Write-UtilLog "Gagal menerapkan Optimasi Utility: $($_.Exception.Message)" "ERROR" $Callback
+        return $false
+    }
+}
