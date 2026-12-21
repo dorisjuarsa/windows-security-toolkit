@@ -2110,6 +2110,7 @@ $btnUserRole.Add_Click({
                 Invoke-ApplyOperatorPolicyToAllOperators -Config $script:Config -OnlyUsername $selUser.Name -Callback $script:GuiLogCallback
             } else {
                 Clear-OperatorUserHivePolicy -Username $selUser.Name -Callback $script:GuiLogCallback
+                Sync-OperatorProfileSrpRules -Config $script:Config -Callback $script:GuiLogCallback
             }
         } catch {
             & $script:GuiLogCallback "Peringatan sinkronisasi kebijakan hive untuk '$($selUser.Name)': $($_.Exception.Message)" "WARN"

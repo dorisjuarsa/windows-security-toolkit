@@ -48,6 +48,7 @@
     "block_regedit_for_operator": true,
     "show_file_extensions_for_operator": true,
     "strict_app_whitelist_for_operator": true,
+    "block_operator_profile_srp": true,
     "restrict_run_windows_essentials": [
       "explorer.exe",
       "chrome.exe",

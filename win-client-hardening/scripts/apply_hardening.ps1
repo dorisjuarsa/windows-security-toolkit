@@ -874,6 +874,114 @@ function Invoke-ApplyOperatorPolicyToAllOperators {
             Invoke-OperatorUserHivePolicy -Username $uName -BlockCmd:$doCmd -BlockRegedit:$doReg -ShowFileExt:$doExt -StrictAppWhitelist:$doRestrict -AllowedExeNames $allowedExes -Callback $Callback
         }
     }
+
+    # Terapkan juga Kernel SRP khusus folder profil akun ber-Role Operator (C:\Users\<Operator>\...)
+    # sehingga Operator 100% tidak bisa menjalankan/install .exe/.msi dari Downloads/Desktop/AppData/Temp,
+    # sementara akun Service (C:\Users\Service\...) tetap 100% BEBAS install .exe & .msi!
+    Sync-OperatorProfileSrpRules -Config $Config -DryRun:$DryRun -Callback $Callback
+}
+
+# ==============================================================================
+# FUNGSI KERNEL SRP KHUSUS PROFIL OPERATOR (SERVICE 100% TIDAK PERNAH TERKENA!)
+# ==============================================================================
+function Sync-OperatorProfileSrpRules {
+    param(
+        [PSObject]$Config,
+        [switch]$DryRun,
+        [scriptblock]$Callback = $null
+    )
+
+    $opCfg = $Config.operator_account
+    $enableOpSrp = $true
+    if ($null -ne $opCfg -and $null -ne $opCfg.block_operator_profile_srp) {
+        $enableOpSrp = [bool]$opCfg.block_operator_profile_srp
+    }
+
+    $srpRoot  = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Safer\CodeIdentifiers"
+    $srpPaths = Join-Path $srpRoot "0\Paths"
+
+    # Hapus aturan global lama (%USERPROFILE%) yang dulu ikut memblokir akun Service
+    if (-not $DryRun -and (Test-Path $srpPaths)) {
+        Get-ChildItem -Path $srpPaths -ErrorAction SilentlyContinue | ForEach-Object {
+            $desc = (Get-ItemProperty -Path $_.PSPath -Name "Description" -ErrorAction SilentlyContinue).Description
+            if ($_.PSChildName -like "{b1000001-*" -or $_.PSChildName -like "{b2000000-*" -or ($null -ne $desc -and $desc -like "WCH:*")) {
+                Remove-Item -Path $_.PSPath -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
+
+    if (-not $enableOpSrp) {
+        return
+    }
+
+    $opUsers = @(Get-AllOperatorRoleUsernames -Config $Config)
+    if ($opUsers.Count -eq 0) {
+        Write-HardeningLog "Kernel SRP Operator: belum ada akun ber-Role Operator di Windows." "INFO" $Callback
+        return
+    }
+
+    if ($DryRun) {
+        Write-HardeningLog "[SIMULASI] Terapkan Kernel SRP khusus folder profil Operator ($($opUsers -join ', ')) -> blokir .exe/.msi di Downloads, Desktop, Documents, AppData, Temp (akun Service tetap bebas 100%)." "SIMULASI" $Callback
+        return
+    }
+
+    try {
+        if (-not (Test-Path $srpRoot))  { New-Item -Path $srpRoot  -Force | Out-Null }
+        if (-not (Test-Path $srpPaths)) { New-Item -Path $srpPaths -Force | Out-Null }
+
+        Set-ItemProperty -Path $srpRoot -Name "DefaultLevel"        -Value 262144 -Type DWord -Force
+        Set-ItemProperty -Path $srpRoot -Name "PolicyScope"         -Value 1      -Type DWord -Force
+        Set-ItemProperty -Path $srpRoot -Name "TransparentEnabled"  -Value 1      -Type DWord -Force
+        Set-ItemProperty -Path $srpRoot -Name "AuthenticodeEnabled" -Value 0      -Type DWord -Force
+
+        $execTypes = @(
+            "ADE","ADP","BAS","BAT","CHM","CMD","COM","CPL","CRT","EXE","HLP","HTA",
+            "INF","INS","ISP","JS","JSE","MDB","MDE","MSC","MSI","MSP","MST","OCX",
+            "PCD","PIF","PS1","REG","SCR","SHS","VB","VBE","VBS","WSC","WSF","WSH"
+        )
+        Set-ItemProperty -Path $srpRoot -Name "ExecutableTypes" -Value $execTypes -Type MultiString -Force
+
+        $ruleSeq = 0
+        foreach ($opName in $opUsers) {
+            # Resolve folder profil nyata milik akun Operator (fallback: C:\Users\<Username>)
+            $profDir = Join-Path "$env:SystemDrive\Users" $opName
+            $uObj = Get-LocalUser -Name $opName -ErrorAction SilentlyContinue
+            if ($null -ne $uObj -and $null -ne $uObj.SID) {
+                $plKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($uObj.SID.Value)"
+                if (Test-Path $plKey) {
+                    $piPath = (Get-ItemProperty -Path $plKey -Name "ProfileImagePath" -ErrorAction SilentlyContinue).ProfileImagePath
+                    if (-not [string]::IsNullOrWhiteSpace($piPath)) { $profDir = $piPath.TrimEnd("\") }
+                }
+            }
+
+            $blockedTargets = @(
+                "$profDir\Downloads",
+                "$profDir\Downloads\*",
+                "$profDir\Desktop",
+                "$profDir\Desktop\*",
+                "$profDir\Documents",
+                "$profDir\Documents\*",
+                "$profDir\AppData\Local",
+                "$profDir\AppData\Local\*",
+                "$profDir\AppData\Roaming",
+                "$profDir\AppData\Roaming\*"
+            )
+
+            foreach ($bt in $blockedTargets) {
+                $ruleSeq++
+                $guidStr = "{b2000000-0000-4000-8000-" + $ruleSeq.ToString("D12") + "}"
+                $ruleKey = Join-Path $srpPaths $guidStr
+                if (-not (Test-Path $ruleKey)) { New-Item -Path $ruleKey -Force | Out-Null }
+                Set-ItemProperty -Path $ruleKey -Name "ItemData"    -Value $bt -Type ExpandString -Force
+                Set-ItemProperty -Path $ruleKey -Name "SaferFlags"  -Value 0   -Type DWord -Force
+                Set-ItemProperty -Path $ruleKey -Name "Description" -Value ("WCH: Blokir exe/msi profil Operator '{0}'" -f $opName) -Type String -Force
+            }
+        }
+
+        Write-HardeningLog "Kernel SRP khusus profil Operator diterapkan ($ruleSeq aturan untuk: $($opUsers -join ', ')). Operator diblokir install .exe/.msi, akun Service tetap bebas 100%!" "OK" $Callback
+    } catch {
+        Write-HardeningLog "Gagal menerapkan Kernel SRP khusus profil Operator: $($_.Exception.Message)" "WARN" $Callback
+    }
 }
 
 # ==============================================================================
@@ -927,10 +1035,17 @@ function Clear-OperatorUserHivePolicy {
         Write-HardeningLog "Peringatan saat melepas kebijakan Operator pada '$Username': $($_.Exception.Message)" "WARN" $Callback
     } finally {
         if ($mountedTemp) {
-            [GC]::Collect()
-            [GC]::WaitForPendingFinalizers()
-            Start-Sleep -Milliseconds 300
-            Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -WindowStyle Hidden | Out-Null
+            $unloaded = $false
+            for ($try = 1; $try -le 3; $try++) {
+                [GC]::Collect()
+                [GC]::WaitForPendingFinalizers()
+                Start-Sleep -Milliseconds 350
+                $uProc = Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -PassThru -WindowStyle Hidden
+                if ($uProc.ExitCode -eq 0) { $unloaded = $true; break }
+            }
+            if (-not $unloaded) {
+                Write-HardeningLog "Peringatan: reg unload hive '$Username' belum selesai bersih (akan dilepas saat restart)." "WARN" $Callback
+            }
         }
     }
 }
@@ -1129,10 +1244,17 @@ function Invoke-OperatorUserHivePolicy {
         Write-HardeningLog "Gagal menerapkan kebijakan profil '$Username': $($_.Exception.Message)" "WARN" $Callback
     } finally {
         if ($mountedTemp) {
-            [GC]::Collect()
-            [GC]::WaitForPendingFinalizers()
-            Start-Sleep -Milliseconds 300
-            Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -WindowStyle Hidden | Out-Null
+            $unloaded = $false
+            for ($try = 1; $try -le 3; $try++) {
+                [GC]::Collect()
+                [GC]::WaitForPendingFinalizers()
+                Start-Sleep -Milliseconds 350
+                $uProc = Start-Process -FilePath "reg.exe" -ArgumentList @("unload", $tempMountKey) -Wait -PassThru -WindowStyle Hidden
+                if ($uProc.ExitCode -eq 0) { $unloaded = $true; break }
+            }
+            if (-not $unloaded) {
+                Write-HardeningLog "Peringatan: reg unload hive '$Username' belum selesai bersih (akan dilepas saat restart)." "WARN" $Callback
+            }
         }
     }
 }
@@ -1321,12 +1443,19 @@ function Invoke-RansomwareAndScriptHardening {
             }
         }
     } else {
-        if (Test-Path $srpRoot) {
+        # Hapus HANYA aturan global lama (%USERPROFILE% / {b1000001-*}) agar tidak ikut memblokir akun Service,
+        # sambil mempertahankan aturan Kernel SRP khusus profil Operator ({b2000000-*}) jika aktif!
+        $opSrpActive = ($null -ne $Config.operator_account -and $Config.operator_account.block_operator_profile_srp -eq $true)
+        if ($opSrpActive) {
+            if (-not $DryRun -and (Test-Path $srpPaths)) {
+                Get-ChildItem -Path $srpPaths -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like "{b1000001-*" } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+            }
+        } elseif (Test-Path $srpRoot) {
             if ($DryRun) {
                 Write-HardeningLog "[SIMULASI] Bersihkan SRP global ($srpRoot) agar akun Service bebas install .exe dari Downloads/Desktop/Temp." "SIMULASI" $Callback
             } else {
                 Remove-Item -Path $srpRoot -Recurse -Force -ErrorAction SilentlyContinue
-                Write-HardeningLog "SRP global HKLM dibersihkan agar akun Service (Split-Token UAC) bebas install .exe dari folder mana pun (Operator tetap dikunci RestrictRun)." "OK" $Callback
+                Write-HardeningLog "SRP global HKLM dibersihkan agar akun Service (Split-Token UAC) bebas install .exe dari folder mana pun." "OK" $Callback
             }
         }
     }
