@@ -4,6 +4,13 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [2.2.2] — 2026-12-23
+### Kompatibilitas Web LIS, Preview Tab Baru & File Lokal
+- **Default Browser `url_allowlist` Lebih Fleksibel Tanpa Membuka Internet:** Menambahkan `file://*`, `blob:*`, `data:*`, `about:blank`, `chrome://print`, dan `edge://print` ke `config.json` agar preview PDF/laporan di tab baru pada Web LIS, file lokal (`.pdf`/`.png`/laporan alat), serta cetak dari browser selalu lancar sambil tetap memblokir 100% situs internet luar (`*`).
+- **Pembaruan Dokumentasi (`README.md`):** Diselaraskan dengan seluruh fitur `v2.2.2` (8 Tab GUI termasuk `Optimasi & Utility` + Optimasi Printer SNMP/BiDi, `Auto-Update Checker`, `version.json`, `CHANGELOG.md`, serta panduan fleksibel untuk PC Kantor, PC Alat Lab, dan PC Web LIS).
+
+---
+
 ## [2.2.1] — 2026-12-23
 ### Optimasi Printer Jaringan (Pendamping `windows-printer-server`)
 - **Opsi #7 di Tab `Optimasi & Utility` (Berbasis Auto Live Scan):** Menambahkan centangan **`Optimasi Printer Jaringan`** untuk mematikan otomatis **`SNMP Status Enabled`** pada seluruh *Standard TCP/IP Printer Port* (`9100`/LAN) dan mematikan **`Enable Bidirectional Support`** pada seluruh printer fisik/jaringan (mengabaikan printer virtual PDF/XPS/Fax/OneNote) disertai restart layanan `Spooler` otomatis agar printer Inkjet/Laser/Dot-Matrix tidak macet saat mencetak via Port `9100`.

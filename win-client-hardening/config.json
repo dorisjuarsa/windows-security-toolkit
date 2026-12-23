@@ -1,8 +1,8 @@
 {
-  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.2.1 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
+  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.2.2 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
   "metadata": {
     "toolkit_name": "Windows Client Security Hardening Toolkit",
-    "version": "2.2.1",
+    "version": "2.2.2",
     "target_environment": "Kantor Client Windows 10/11 (Pro & Home) - Bukan Server"
   },
   "general": {
@@ -315,7 +315,13 @@
       "localhost",
       "127.0.0.1",
       "192.168.*",
-      "10.*"
+      "10.*",
+      "file://*",
+      "blob:*",
+      "data:*",
+      "about:blank",
+      "chrome://print",
+      "edge://print"
     ],
     "safe_browsing_protection_level": 2,
     "download_restrictions": 2,

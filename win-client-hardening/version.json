@@ -1,12 +1,12 @@
 {
-  "version": "2.2.1",
+  "version": "2.2.2",
   "released_at": "2026-12-23",
   "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
   "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
   "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
   "highlights": [
-    "Baru di v2.2.1: Tambah opsi #7 di Tab 'Optimasi & Utility' untuk mematikan otomatis 'SNMP Status Enabled' pada seluruh Standard TCP/IP Printer Port (9100/LAN) & 'Enable Bidirectional Support' pada seluruh printer fisik (anti hang/macet cetak jaringan) + auto-restart Print Spooler",
-    "Baru di v2.2.1: Backup & Exact Restore otomatis mencakup cabang Registry Standard TCP/IP Printer Ports",
-    "Termasuk seluruh fitur v2.2.0: Role Service/Operator, Kernel SRP khusus Operator, Tab Optimasi hemat RAM, Firewall Preset Printer 9100 & Hematologi 5100, serta deteksi auto-update"
+    "Baru di v2.2.2: Menambahkan skema internal aman (file://*, blob:*, data:*, about:blank, chrome://print, edge://print) ke default URL Allowlist Chrome & Edge agar preview tab baru Web LIS, file PDF/laporan lokal, & dialog cetak selalu lancar tanpa membuka akses internet",
+    "Baru di v2.2.2: Pembaruan dokumentasi README.md lengkap mencakup Tab Optimasi & Utility (7 opsi termasuk Printer SNMP/BiDi), Auto-Update Checker, dan panduan PC Kantor / Alat Lab / Web LIS",
+    "Dari v2.2.1: Opsi #7 di Tab Optimasi & Utility untuk mematikan otomatis SNMP Status Enabled & Enable Bidirectional Support pada printer jaringan/fisik + auto-restart Spooler"
   ]
 }

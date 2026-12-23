@@ -102,7 +102,7 @@ $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.
 # FORM UTAMA
 # ==============================================================================
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.1"
+$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.2"
 $form.ClientSize = New-Object System.Drawing.Size(1080, 740)
 $form.MinimumSize = New-Object System.Drawing.Size(960, 740)
 $form.StartPosition = "CenterScreen"
@@ -3653,6 +3653,6 @@ $form.Add_Shown({
 Populate-GuiFromConfig
 Sync-GuiFromLiveState
 Update-DashboardStatus
-& $script:GuiLogCallback "Toolkit v2.2.1 siap. Role Service & Operator aktif, akun bawaan Windows disembunyikan, Service bebas install .exe/.msi." "INFO"
+& $script:GuiLogCallback "Toolkit v2.2.2 siap. Role Service & Operator aktif, akun bawaan Windows disembunyikan, Service bebas install .exe/.msi." "INFO"
 
 [void]$form.ShowDialog()
