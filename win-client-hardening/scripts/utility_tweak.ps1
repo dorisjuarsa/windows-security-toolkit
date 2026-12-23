@@ -11,6 +11,7 @@
       4. Matikan Pencarian Web / Bing di Start Menu
       5. Matikan Tips & Iklan Windows (Start/Settings/Lock Screen)
       6. Matikan Xbox Game Bar & Game DVR
+      7. Optimasi Printer Jaringan (Matikan SNMP Status Enabled & Enable Bidirectional Support)
 #>
 
 function Write-UtilLog {
@@ -78,20 +79,54 @@ function Get-UtilityTweakLiveState {
     $dvrApp   = Get-UtilityRegValue -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR" -Name "AppCaptureEnabled" -Default 1
     $gameDisabled = (([int]$dvrPol) -eq 0 -or ([int]$dvrApp) -eq 0)
 
+    # 7. Optimasi Printer Jaringan (SNMP Status Enabled = 0 pada TCP/IP Port & EnableBIDI = False pada Printer)
+    $printerOptActive = $false
+    $printerDetail    = "Belum ada printer LAN/fisik"
+    try {
+        $tcpPortRoot = "HKLM:\SYSTEM\CurrentControlSet\Control\Print\Monitors\Standard TCP/IP Port\Ports"
+        $tcpPorts = @()
+        if (Test-Path $tcpPortRoot) {
+            $tcpPorts = @(Get-ChildItem -Path $tcpPortRoot -ErrorAction SilentlyContinue)
+        }
+        $snmpOnCount = 0
+        foreach ($tp in $tcpPorts) {
+            $se = Get-UtilityRegValue -Path $tp.PSPath -Name "SNMP Enabled" -Default 0
+            if ([int]$se -ne 0) { $snmpOnCount++ }
+        }
+
+        $virtNames = @("Microsoft Print to PDF", "Microsoft XPS Document Writer", "Fax", "OneNote for Windows 10", "OneNote (Desktop)", "Send To OneNote 2016")
+        $realPrinters = @(Get-CimInstance -ClassName Win32_Printer -ErrorAction SilentlyContinue | Where-Object { $virtNames -notcontains $_.Name })
+        $bidiOnCount = 0
+        foreach ($pr in $realPrinters) {
+            if ($pr.EnableBIDI -eq $true) { $bidiOnCount++ }
+        }
+
+        if ($tcpPorts.Count -gt 0 -or $realPrinters.Count -gt 0) {
+            if ($snmpOnCount -eq 0 -and $bidiOnCount -eq 0) {
+                $printerOptActive = $true
+                $printerDetail = ("Aktif ({0} Port TCP/IP, {1} Printer)" -f $tcpPorts.Count, $realPrinters.Count)
+            } else {
+                $printerDetail = ("SNMP Aktif: {0}, BiDi Aktif: {1}" -f $snmpOnCount, $bidiOnCount)
+            }
+        }
+    } catch {}
+
     $activeCount = 0
-    foreach ($flag in @($animDisabled, $searchHidden, $newsDisabled, $bingDisabled, $tipsDisabled, $gameDisabled)) {
+    foreach ($flag in @($animDisabled, $searchHidden, $newsDisabled, $bingDisabled, $tipsDisabled, $gameDisabled, $printerOptActive)) {
         if ($flag) { $activeCount++ }
     }
 
     return New-Object PSObject -Property @{
-        DisableAnimations   = [bool]$animDisabled
-        HideTaskbarSearch   = [bool]$searchHidden
-        DisableNewsWidgets  = [bool]$newsDisabled
-        DisableBingSearch   = [bool]$bingDisabled
-        DisableTipsAds      = [bool]$tipsDisabled
-        DisableGameBarDvr   = [bool]$gameDisabled
-        ActiveCount         = $activeCount
-        TotalCount          = 6
+        DisableAnimations       = [bool]$animDisabled
+        HideTaskbarSearch       = [bool]$searchHidden
+        DisableNewsWidgets      = [bool]$newsDisabled
+        DisableBingSearch       = [bool]$bingDisabled
+        DisableTipsAds          = [bool]$tipsDisabled
+        DisableGameBarDvr       = [bool]$gameDisabled
+        OptimizeNetworkPrinters = [bool]$printerOptActive
+        PrinterDetail           = $printerDetail
+        ActiveCount             = $activeCount
+        TotalCount              = 7
     }
 }
 
@@ -212,13 +247,14 @@ function Set-UtilityTweaks {
         [bool]$DisableBingSearch,
         [bool]$DisableTipsAds,
         [bool]$DisableGameBarDvr,
+        [bool]$OptimizeNetworkPrinters = $false,
         [switch]$RestartExplorer,
         [switch]$DryRun,
         [scriptblock]$Callback = $null
     )
 
     if ($DryRun) {
-        Write-UtilLog "[SIMULASI] AnimasiOff=$DisableAnimations | SembunyiSearch=$HideTaskbarSearch | NewsOff=$DisableNewsWidgets | BingOff=$DisableBingSearch | TipsIklanOff=$DisableTipsAds | GameBarOff=$DisableGameBarDvr" "SIMULASI" $Callback
+        Write-UtilLog "[SIMULASI] AnimasiOff=$DisableAnimations | SembunyiSearch=$HideTaskbarSearch | NewsOff=$DisableNewsWidgets | BingOff=$DisableBingSearch | TipsIklanOff=$DisableTipsAds | GameBarOff=$DisableGameBarDvr | PrinterNoSnmpBidi=$OptimizeNetworkPrinters" "SIMULASI" $Callback
         return $true
     }
 
@@ -332,7 +368,61 @@ function Set-UtilityTweaks {
         }
 
         Write-UtilLog ("Optimasi berhasil diterapkan ke profil: {0}" -f ($syncedUsers -join ", ")) "OK" $Callback
-        Write-UtilLog "Ringkasan: AnimasiOff=$DisableAnimations, SembunyiSearch=$HideTaskbarSearch, NewsOff=$DisableNewsWidgets, BingOff=$DisableBingSearch, TipsIklanOff=$DisableTipsAds, GameBarOff=$DisableGameBarDvr" "OK" $Callback
+        Write-UtilLog "Ringkasan: AnimasiOff=$DisableAnimations, SembunyiSearch=$HideTaskbarSearch, NewsOff=$DisableNewsWidgets, BingOff=$DisableBingSearch, TipsIklanOff=$DisableTipsAds, GameBarOff=$DisableGameBarDvr, PrinterNoSnmpBidi=$OptimizeNetworkPrinters" "OK" $Callback
+
+        # D. Optimasi Printer Jaringan (SNMP Status Enabled & Enable Bidirectional Support)
+        try {
+            $tcpPortRoot = "HKLM:\SYSTEM\CurrentControlSet\Control\Print\Monitors\Standard TCP/IP Port\Ports"
+            $tcpUpdated  = 0
+            $bidiUpdated = 0
+            $targetSnmp  = if ($OptimizeNetworkPrinters) { 0 } else { 1 }
+            $targetBidi  = (-not $OptimizeNetworkPrinters)
+
+            if (Test-Path $tcpPortRoot) {
+                $ports = @(Get-ChildItem -Path $tcpPortRoot -ErrorAction SilentlyContinue)
+                foreach ($pt in $ports) {
+                    $curSnmp = Get-UtilityRegValue -Path $pt.PSPath -Name "SNMP Enabled" -Default 0
+                    if ([int]$curSnmp -ne $targetSnmp) {
+                        Set-ItemProperty -Path $pt.PSPath -Name "SNMP Enabled" -Value $targetSnmp -Type DWord -Force -ErrorAction SilentlyContinue
+                        if ($targetSnmp -eq 0) {
+                            Set-ItemProperty -Path $pt.PSPath -Name "SNMP Index" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
+                        }
+                        $tcpUpdated++
+                    }
+                }
+            }
+
+            $virtNames = @("Microsoft Print to PDF", "Microsoft XPS Document Writer", "Fax", "OneNote for Windows 10", "OneNote (Desktop)", "Send To OneNote 2016")
+            $realPrinters = @(Get-CimInstance -ClassName Win32_Printer -ErrorAction SilentlyContinue | Where-Object { $virtNames -notcontains $_.Name })
+            foreach ($pr in $realPrinters) {
+                if ([bool]$pr.EnableBIDI -ne $targetBidi) {
+                    try {
+                        $pr | Set-CimInstance -Property @{ EnableBIDI = $targetBidi } -ErrorAction Stop
+                        $bidiUpdated++
+                    } catch {
+                        # Fallback aman via Registry Attributes bitmask (PRINTER_ATTRIBUTE_ENABLE_BIDI = 0x800 / 2048)
+                        $prKey = "HKLM:\SYSTEM\CurrentControlSet\Control\Print\Printers\$($pr.Name)"
+                        if (Test-Path $prKey) {
+                            $curAttr = [int](Get-UtilityRegValue -Path $prKey -Name "Attributes" -Default 0)
+                            $newAttr = if ($targetBidi) { ($curAttr -bor 2048) } else { ($curAttr -band (-bnot 2048)) }
+                            Set-ItemProperty -Path $prKey -Name "Attributes" -Value $newAttr -Type DWord -Force -ErrorAction SilentlyContinue
+                            $bidiUpdated++
+                        }
+                    }
+                }
+            }
+
+            if ($tcpUpdated -gt 0 -or $bidiUpdated -gt 0) {
+                $spSvc = Get-Service -Name "Spooler" -ErrorAction SilentlyContinue
+                if ($null -ne $spSvc -and $spSvc.Status -eq "Running") {
+                    Restart-Service -Name "Spooler" -Force -ErrorAction SilentlyContinue
+                }
+                $modeLbl = if ($OptimizeNetworkPrinters) { "DIMATIKAN (anti macet/hang printer 9100)" } else { "DIKEMBALIKAN KE AKTIF (default)" }
+                Write-UtilLog "Printer Jaringan: SNMP Status & Bidirectional Support $modeLbl ($tcpUpdated Port TCP/IP, $bidiUpdated Printer diperbarui + Spooler direstart)." "OK" $Callback
+            }
+        } catch {
+            Write-UtilLog "Peringatan saat memperbarui pengaturan Printer SNMP/Bidirectional: $($_.Exception.Message)" "WARN" $Callback
+        }
 
         if ($RestartExplorer) {
             Write-UtilLog "Me-restart Windows Explorer agar perubahan Taskbar & Animasi langsung terlihat..." "INFO" $Callback

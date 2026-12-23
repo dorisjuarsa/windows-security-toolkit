@@ -102,7 +102,7 @@ $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.
 # FORM UTAMA
 # ==============================================================================
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.0"
+$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.1"
 $form.ClientSize = New-Object System.Drawing.Size(1080, 740)
 $form.MinimumSize = New-Object System.Drawing.Size(960, 740)
 $form.StartPosition = "CenterScreen"
@@ -1075,12 +1075,13 @@ function New-UtilCheckbox {
     return $cb
 }
 
-$chkUtilAnim   = New-UtilCheckbox -Y 32  -Text "1. Matikan Animasi Jendela (Minimize/Maximize & Taskbar; font tetap halus untuk Accurate/Office)"
-$chkUtilSearch = New-UtilCheckbox -Y 74  -Text "2. Sembunyikan Kotak Pencarian di Taskbar (Start Menu tetap bisa cari aplikasi)"
-$chkUtilNews   = New-UtilCheckbox -Y 116 -Text "3. Matikan News & Interests (Win 10) / Widgets (Win 11) - Hemat RAM ~150-300 MB"
-$chkUtilBing   = New-UtilCheckbox -Y 158 -Text "4. Matikan Pencarian Web / Bing di Start Menu (Pencarian lokal lebih cepat)"
-$chkUtilTips   = New-UtilCheckbox -Y 200 -Text "5. Matikan Tips, Saran Aplikasi & Iklan Windows (Start Menu, Settings & Pop-up)"
-$chkUtilGame   = New-UtilCheckbox -Y 242 -Text "6. Matikan Xbox Game Bar & Game DVR (Hapus perekam layar game bawaan)"
+$chkUtilAnim    = New-UtilCheckbox -Y 26  -Text "1. Matikan Animasi Jendela (Minimize/Maximize & Taskbar; font tetap halus untuk Accurate/Office)"
+$chkUtilSearch  = New-UtilCheckbox -Y 62  -Text "2. Sembunyikan Kotak Pencarian di Taskbar (Start Menu tetap bisa cari aplikasi)"
+$chkUtilNews    = New-UtilCheckbox -Y 98  -Text "3. Matikan News & Interests (Win 10) / Widgets (Win 11) - Hemat RAM ~150-300 MB"
+$chkUtilBing    = New-UtilCheckbox -Y 134 -Text "4. Matikan Pencarian Web / Bing di Start Menu (Pencarian lokal lebih cepat)"
+$chkUtilTips    = New-UtilCheckbox -Y 170 -Text "5. Matikan Tips, Saran Aplikasi & Iklan Windows (Start Menu, Settings & Pop-up)"
+$chkUtilGame    = New-UtilCheckbox -Y 206 -Text "6. Matikan Xbox Game Bar & Game DVR (Hapus perekam layar game bawaan)"
+$chkUtilPrinter = New-UtilCheckbox -Y 242 -Text "7. Optimasi Printer Jaringan (Matikan 'SNMP Status Enabled' & 'Enable Bidirectional Support')"
 
 $chkUtilRestartExp = New-Object System.Windows.Forms.CheckBox
 $chkUtilRestartExp.Text = "Restart Windows Explorer otomatis setelah diterapkan (perubahan Taskbar & Animasi langsung terlihat)"
@@ -1805,12 +1806,13 @@ function Get-UsbModeFromCheckboxes {
 
 function Sync-UtilityTabFromLiveState {
     $u = Get-UtilityTweakLiveState
-    $chkUtilAnim.Checked   = $u.DisableAnimations
-    $chkUtilSearch.Checked = $u.HideTaskbarSearch
-    $chkUtilNews.Checked   = $u.DisableNewsWidgets
-    $chkUtilBing.Checked   = $u.DisableBingSearch
-    $chkUtilTips.Checked   = $u.DisableTipsAds
-    $chkUtilGame.Checked   = $u.DisableGameBarDvr
+    $chkUtilAnim.Checked    = $u.DisableAnimations
+    $chkUtilSearch.Checked  = $u.HideTaskbarSearch
+    $chkUtilNews.Checked    = $u.DisableNewsWidgets
+    $chkUtilBing.Checked    = $u.DisableBingSearch
+    $chkUtilTips.Checked    = $u.DisableTipsAds
+    $chkUtilGame.Checked    = $u.DisableGameBarDvr
+    $chkUtilPrinter.Checked = $u.OptimizeNetworkPrinters
 
     $tagAnim = if ($u.DisableAnimations)  { "Aktif di PC" } else { "Default Windows" }
     $tagSrch = if ($u.HideTaskbarSearch)  { "Aktif di PC" } else { "Default Windows" }
@@ -1818,16 +1820,18 @@ function Sync-UtilityTabFromLiveState {
     $tagBing = if ($u.DisableBingSearch)  { "Aktif di PC" } else { "Default Windows" }
     $tagTips = if ($u.DisableTipsAds)     { "Aktif di PC" } else { "Default Windows" }
     $tagGame = if ($u.DisableGameBarDvr)  { "Aktif di PC" } else { "Default Windows" }
+    $tagPrnt = if ($null -ne $u.PrinterDetail -and $u.PrinterDetail -ne "") { $u.PrinterDetail } else { "Default Windows" }
 
-    $chkUtilAnim.Text   = "1. Matikan Animasi Jendela (Minimize/Maximize & Taskbar; font tetap halus)  [$tagAnim]"
-    $chkUtilSearch.Text = "2. Sembunyikan Kotak Pencarian di Taskbar (Start Menu tetap bisa cari)  [$tagSrch]"
-    $chkUtilNews.Text   = "3. Matikan News & Interests (Win 10) / Widgets (Win 11) - Hemat RAM  [$tagNews]"
-    $chkUtilBing.Text   = "4. Matikan Pencarian Web / Bing di Start Menu (Pencarian lokal cepat)  [$tagBing]"
-    $chkUtilTips.Text   = "5. Matikan Tips, Saran Aplikasi & Iklan Windows (Start / Settings)  [$tagTips]"
-    $chkUtilGame.Text   = "6. Matikan Xbox Game Bar & Game DVR (Hapus perekam layar game)  [$tagGame]"
+    $chkUtilAnim.Text    = "1. Matikan Animasi Jendela (Minimize/Maximize & Taskbar; font tetap halus)  [$tagAnim]"
+    $chkUtilSearch.Text  = "2. Sembunyikan Kotak Pencarian di Taskbar (Start Menu tetap bisa cari)  [$tagSrch]"
+    $chkUtilNews.Text    = "3. Matikan News & Interests (Win 10) / Widgets (Win 11) - Hemat RAM  [$tagNews]"
+    $chkUtilBing.Text    = "4. Matikan Pencarian Web / Bing di Start Menu (Pencarian lokal cepat)  [$tagBing]"
+    $chkUtilTips.Text    = "5. Matikan Tips, Saran Aplikasi & Iklan Windows (Start / Settings)  [$tagTips]"
+    $chkUtilGame.Text    = "6. Matikan Xbox Game Bar & Game DVR (Hapus perekam layar game)  [$tagGame]"
+    $chkUtilPrinter.Text = "7. Optimasi Printer Jaringan (Matikan SNMP Status & Bidirectional Support)  [$tagPrnt]"
 
     $nowStr = Get-Date -Format "HH:mm:ss"
-    $lblUtilLiveBanner.Text = ("Live Scan Otomatis ({0}): {1} / {2} optimasi hemat RAM sedang aktif pada PC ini." -f $nowStr, $u.ActiveCount, $u.TotalCount)
+    $lblUtilLiveBanner.Text = ("Live Scan Otomatis ({0}): {1} / {2} optimasi sedang aktif pada PC ini." -f $nowStr, $u.ActiveCount, $u.TotalCount)
 }
 
 function Sync-GuiFromLiveState {
@@ -3329,21 +3333,23 @@ $tabs.Add_SelectedIndexChanged({
 })
 
 $btnUtilCheckAll.Add_Click({
-    $chkUtilAnim.Checked   = $true
-    $chkUtilSearch.Checked = $true
-    $chkUtilNews.Checked   = $true
-    $chkUtilBing.Checked   = $true
-    $chkUtilTips.Checked   = $true
-    $chkUtilGame.Checked   = $true
+    $chkUtilAnim.Checked    = $true
+    $chkUtilSearch.Checked  = $true
+    $chkUtilNews.Checked    = $true
+    $chkUtilBing.Checked    = $true
+    $chkUtilTips.Checked    = $true
+    $chkUtilGame.Checked    = $true
+    $chkUtilPrinter.Checked = $true
 })
 
 $btnUtilUncheckAll.Add_Click({
-    $chkUtilAnim.Checked   = $false
-    $chkUtilSearch.Checked = $false
-    $chkUtilNews.Checked   = $false
-    $chkUtilBing.Checked   = $false
-    $chkUtilTips.Checked   = $false
-    $chkUtilGame.Checked   = $false
+    $chkUtilAnim.Checked    = $false
+    $chkUtilSearch.Checked  = $false
+    $chkUtilNews.Checked    = $false
+    $chkUtilBing.Checked    = $false
+    $chkUtilTips.Checked    = $false
+    $chkUtilGame.Checked    = $false
+    $chkUtilPrinter.Checked = $false
 })
 
 $btnUtilApply.Add_Click({
@@ -3365,6 +3371,7 @@ $btnUtilApply.Add_Click({
             -DisableBingSearch:$chkUtilBing.Checked `
             -DisableTipsAds:$chkUtilTips.Checked `
             -DisableGameBarDvr:$chkUtilGame.Checked `
+            -OptimizeNetworkPrinters:$chkUtilPrinter.Checked `
             -RestartExplorer:$chkUtilRestartExp.Checked `
             -DryRun:$isDry `
             -Callback $script:GuiLogCallback
@@ -3468,6 +3475,7 @@ $chkUtilNews.Anchor       = $aTLR
 $chkUtilBing.Anchor       = $aTLR
 $chkUtilTips.Anchor       = $aTLR
 $chkUtilGame.Anchor       = $aTLR
+$chkUtilPrinter.Anchor    = $aTLR
 $chkUtilRestartExp.Anchor = $aTLR
 $lblUtilHint.Anchor       = $aTLR
 
@@ -3645,6 +3653,6 @@ $form.Add_Shown({
 Populate-GuiFromConfig
 Sync-GuiFromLiveState
 Update-DashboardStatus
-& $script:GuiLogCallback "Toolkit v2.2.0 siap. Role Service & Operator aktif, akun bawaan Windows disembunyikan, Service bebas install .exe/.msi." "INFO"
+& $script:GuiLogCallback "Toolkit v2.2.1 siap. Role Service & Operator aktif, akun bawaan Windows disembunyikan, Service bebas install .exe/.msi." "INFO"
 
 [void]$form.ShowDialog()

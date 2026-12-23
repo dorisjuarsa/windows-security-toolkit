@@ -44,7 +44,8 @@ $script:TrackedRegistryKeys = @(
     @{ Id = "windows_feeds";     PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds";           RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Feeds";           CleanBeforeImport = $true  },
     @{ Id = "widgets_dsh";       PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Dsh";                             RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Dsh";                             CleanBeforeImport = $true  },
     @{ Id = "cloud_content";     PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\CloudContent";            RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent";            CleanBeforeImport = $true  },
-    @{ Id = "gamedvr_policy";    PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR";                 RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR";                 CleanBeforeImport = $true  }
+    @{ Id = "gamedvr_policy";    PsPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\GameDVR";                 RegPath = "HKLM\SOFTWARE\Policies\Microsoft\Windows\GameDVR";                 CleanBeforeImport = $true  },
+    @{ Id = "tcpip_print_ports"; PsPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Print\Monitors\Standard TCP/IP Port\Ports"; RegPath = "HKLM\SYSTEM\CurrentControlSet\Control\Print\Monitors\Standard TCP/IP Port\Ports"; CleanBeforeImport = $false }
 )
 
 function Write-SnapLog {

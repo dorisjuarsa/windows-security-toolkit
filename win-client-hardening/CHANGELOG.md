@@ -4,6 +4,13 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [2.2.1] — 2026-12-23
+### Optimasi Printer Jaringan (Pendamping `windows-printer-server`)
+- **Opsi #7 di Tab `Optimasi & Utility` (Berbasis Auto Live Scan):** Menambahkan centangan **`Optimasi Printer Jaringan`** untuk mematikan otomatis **`SNMP Status Enabled`** pada seluruh *Standard TCP/IP Printer Port* (`9100`/LAN) dan mematikan **`Enable Bidirectional Support`** pada seluruh printer fisik/jaringan (mengabaikan printer virtual PDF/XPS/Fax/OneNote) disertai restart layanan `Spooler` otomatis agar printer Inkjet/Laser/Dot-Matrix tidak macet saat mencetak via Port `9100`.
+- **Backup Snapshot:** `snapshot_manager.ps1` otomatis ikut mencadangkan cabang Registry `Standard TCP/IP Port\Ports` sebelum perubahan.
+
+---
+
 ## [2.2.0] — 2026-12-21 *(Rilis Perdana Siap Produksi)*
 
 ### Keamanan Inti & Manajemen Role (`Service` vs `Operator`)
