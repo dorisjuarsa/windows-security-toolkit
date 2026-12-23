@@ -256,58 +256,86 @@ function Get-LiveSystemState {
         DenyWrite    = $dWrite
     }
 
-    # 4. Status & Isi Aktual Google Chrome Policy
-    $chrRoot = "HKLM:\SOFTWARE\Policies\Google\Chrome"
-    $chrConfigured = $false
-    $chrMode = "blacklist_specific"
-    $chrAllow = @()
-    $chrBlock = @()
-    $chrExtBlock = @()
-    $chrExtAllow = @()
-    $chrSafeBrowsing = 2
-    $chrDownloads    = 2
-    $chrNoIncog      = $false
-    $chrNoGuest      = $false
-    $chrNoDevTools   = $false
-    $chrNoPassMgr    = $false
+    # 4. Status & Isi Aktual Google Chrome & Edge Policy (v2.2.3: Per-Role Operator + deteksi HKLM lama)
+    if (Get-Command Get-ChromePolicyStatus -ErrorAction SilentlyContinue) {
+        $chrLive = Get-ChromePolicyStatus
+        $chromeInfo = New-Object PSObject -Property @{
+            IsConfigured         = [bool]$chrLive.IsConfigured
+            EdgeConfigured       = [bool]$chrLive.EdgeConfigured
+            Scope                = [string]$chrLive.Scope
+            ScopeLabel           = [string]$chrLive.ScopeLabel
+            HasLegacyHklm        = [bool]$chrLive.HasLegacyHklm
+            OperatorCount        = [int]$chrLive.OperatorCount
+            Mode                 = [string]$chrLive.Mode
+            UrlAllowlist         = @($chrLive.UrlAllowlist)
+            UrlBlocklist         = @($chrLive.UrlBlocklist)
+            ExtensionBlockAll    = [bool]$chrLive.ExtensionBlockAll
+            ExtensionAllowlist   = @($chrLive.ExtensionAllowlist)
+            SafeBrowsingLevel    = [int]$chrLive.SafeBrowsingLevel
+            DownloadRestrictions = [int]$chrLive.DownloadRestrictions
+            DisableIncognito     = [bool]$chrLive.DisableIncognito
+            DisableGuestMode     = [bool]$chrLive.DisableGuestMode
+            DisableDevTools      = [bool]$chrLive.DisableDevTools
+            DisablePasswordMgr   = [bool]$chrLive.DisablePasswordMgr
+        }
+    } else {
+        $chrRoot = "HKLM:\SOFTWARE\Policies\Google\Chrome"
+        $chrConfigured = $false
+        $chrMode = "blacklist_specific"
+        $chrAllow = @()
+        $chrBlock = @()
+        $chrExtBlock = @()
+        $chrExtAllow = @()
+        $chrSafeBrowsing = 2
+        $chrDownloads    = 2
+        $chrNoIncog      = $false
+        $chrNoGuest      = $false
+        $chrNoDevTools   = $false
+        $chrNoPassMgr    = $false
 
-    if (Test-Path $chrRoot) {
-        $chrAllow    = Read-RegistryListValues -Path (Join-Path $chrRoot "URLAllowlist")
-        $chrBlock    = Read-RegistryListValues -Path (Join-Path $chrRoot "URLBlocklist")
-        $chrExtBlock = Read-RegistryListValues -Path (Join-Path $chrRoot "ExtensionInstallBlocklist")
-        $chrExtAllow = Read-RegistryListValues -Path (Join-Path $chrRoot "ExtensionInstallAllowlist")
+        if (Test-Path $chrRoot) {
+            $chrAllow    = Read-RegistryListValues -Path (Join-Path $chrRoot "URLAllowlist")
+            $chrBlock    = Read-RegistryListValues -Path (Join-Path $chrRoot "URLBlocklist")
+            $chrExtBlock = Read-RegistryListValues -Path (Join-Path $chrRoot "ExtensionInstallBlocklist")
+            $chrExtAllow = Read-RegistryListValues -Path (Join-Path $chrRoot "ExtensionInstallAllowlist")
 
-        if ($chrBlock -contains "*") {
-            $chrMode = "whitelist_only"
+            if ($chrBlock -contains "*") {
+                $chrMode = "whitelist_only"
+            }
+
+            $chrProps = Get-ItemProperty -Path $chrRoot -ErrorAction SilentlyContinue
+            if ($null -ne $chrProps) {
+                if ($null -ne $chrProps.SafeBrowsingProtectionLevel) { $chrSafeBrowsing = [int]$chrProps.SafeBrowsingProtectionLevel; $chrConfigured = $true }
+                if ($null -ne $chrProps.DownloadRestrictions)        { $chrDownloads    = [int]$chrProps.DownloadRestrictions; $chrConfigured = $true }
+                if ($null -ne $chrProps.IncognitoModeAvailability)   { $chrNoIncog      = ([int]$chrProps.IncognitoModeAvailability -eq 1); $chrConfigured = $true }
+                if ($null -ne $chrProps.BrowserGuestModeEnabled)     { $chrNoGuest      = ([int]$chrProps.BrowserGuestModeEnabled -eq 0); $chrConfigured = $true }
+                if ($null -ne $chrProps.DeveloperToolsAvailability)  { $chrNoDevTools   = ([int]$chrProps.DeveloperToolsAvailability -eq 2); $chrConfigured = $true }
+                if ($null -ne $chrProps.PasswordManagerEnabled)      { $chrNoPassMgr    = ([int]$chrProps.PasswordManagerEnabled -eq 0); $chrConfigured = $true }
+            }
+            if ($chrAllow.Count -gt 0 -or $chrBlock.Count -gt 0 -or $chrExtBlock.Count -gt 0) {
+                $chrConfigured = $true
+            }
         }
 
-        $chrProps = Get-ItemProperty -Path $chrRoot -ErrorAction SilentlyContinue
-        if ($null -ne $chrProps) {
-            if ($null -ne $chrProps.SafeBrowsingProtectionLevel) { $chrSafeBrowsing = [int]$chrProps.SafeBrowsingProtectionLevel; $chrConfigured = $true }
-            if ($null -ne $chrProps.DownloadRestrictions)        { $chrDownloads    = [int]$chrProps.DownloadRestrictions; $chrConfigured = $true }
-            if ($null -ne $chrProps.IncognitoModeAvailability)   { $chrNoIncog      = ([int]$chrProps.IncognitoModeAvailability -eq 1); $chrConfigured = $true }
-            if ($null -ne $chrProps.BrowserGuestModeEnabled)     { $chrNoGuest      = ([int]$chrProps.BrowserGuestModeEnabled -eq 0); $chrConfigured = $true }
-            if ($null -ne $chrProps.DeveloperToolsAvailability)  { $chrNoDevTools   = ([int]$chrProps.DeveloperToolsAvailability -eq 2); $chrConfigured = $true }
-            if ($null -ne $chrProps.PasswordManagerEnabled)      { $chrNoPassMgr    = ([int]$chrProps.PasswordManagerEnabled -eq 0); $chrConfigured = $true }
+        $chromeInfo = New-Object PSObject -Property @{
+            IsConfigured         = $chrConfigured
+            EdgeConfigured       = (Test-Path "HKLM:\SOFTWARE\Policies\Microsoft\Edge")
+            Scope                = if ($chrConfigured) { "GlobalHKLM" } else { "None" }
+            ScopeLabel           = if ($chrConfigured) { "Global HKLM (Lama)" } else { "Belum Diatur" }
+            HasLegacyHklm        = $chrConfigured
+            OperatorCount        = 0
+            Mode                 = $chrMode
+            UrlAllowlist         = $chrAllow
+            UrlBlocklist         = $chrBlock
+            ExtensionBlockAll    = ($chrExtBlock -contains "*")
+            ExtensionAllowlist   = $chrExtAllow
+            SafeBrowsingLevel    = $chrSafeBrowsing
+            DownloadRestrictions = $chrDownloads
+            DisableIncognito     = $chrNoIncog
+            DisableGuestMode     = $chrNoGuest
+            DisableDevTools      = $chrNoDevTools
+            DisablePasswordMgr   = $chrNoPassMgr
         }
-        if ($chrAllow.Count -gt 0 -or $chrBlock.Count -gt 0 -or $chrExtBlock.Count -gt 0) {
-            $chrConfigured = $true
-        }
-    }
-
-    $chromeInfo = New-Object PSObject -Property @{
-        IsConfigured         = $chrConfigured
-        Mode                 = $chrMode
-        UrlAllowlist         = $chrAllow
-        UrlBlocklist         = $chrBlock
-        ExtensionBlockAll    = ($chrExtBlock -contains "*")
-        ExtensionAllowlist   = $chrExtAllow
-        SafeBrowsingLevel    = $chrSafeBrowsing
-        DownloadRestrictions = $chrDownloads
-        DisableIncognito     = $chrNoIncog
-        DisableGuestMode     = $chrNoGuest
-        DisableDevTools      = $chrNoDevTools
-        DisablePasswordMgr   = $chrNoPassMgr
     }
 
     # 5. Status & Daftar Aktual Windows Defender

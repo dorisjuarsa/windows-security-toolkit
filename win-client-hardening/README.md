@@ -1,18 +1,18 @@
-# Windows 10/11 Client Security Hardening Toolkit (v2.2.2)
+# Windows 10/11 Client Security Hardening Toolkit (v2.2.3)
 
 Paket skrip *baseline security hardening* & optimasi performa 100% **Windows PowerShell 5.1** yang modular, **sinkron 2-arah dengan kondisi aktual PC (*Live State*)**, aman diuji di **VirtualBox**, dan mendukung **Windows 10/11 edisi Pro maupun Home** (*edition-aware*) khusus untuk komputer *client* kantor, PC alat lab, dan PC Web LIS (otomatis menolak Windows Server).
 
 ---
 
-## 1. Fitur Utama v2.2.2
+## 1. Fitur Utama v2.2.3
 
-1. **Standarisasi Role `Service` vs `Operator` + Bebas Install untuk `Service`:**
+1. **Standarisasi Role `Service` vs `Operator` + Bebas Penuh untuk `Service`:**
    - Memisahkan tegas akun IT (**`Service`**) dan akun kerja harian karyawan (**`Operator`**).
-   - Akun **`Service`** 100% bebas menginstal `.exe` & `.msi` (memperbaiki kendala *Split-Token UAC* tanpa perlu mengaktifkan built-in `Administrator`), sementara seluruh akun ber-Role **`Operator`** dikunci di level **Kernel Windows (SRP khusus profil Operator)** pada `Downloads`/`Desktop`/`Documents`/`AppData`/`Temp` + **`RestrictRun`** + blokir CMD/Regedit + `AlwaysInstallElevated = 0`.
-   - Tab **`Manajemen User`** menyembunyikan akun bawaan sistem Windows (`Administrator`, `Guest`, `DefaultAccount`, `WDAGUtilityAccount`) secara permanen, bebas baris draft semu, tombol `Aktifkan/Nonaktifkan` dinamis, dan opsi hapus folder `C:\Users\<nama>`.
-2. **Browser Chrome & Edge — Strict Whitelist-Only Ramah Web LIS & File Lokal:**
-   - Memblokir seluruh internet (`*`) dan semua ekstensi secara default; dikelola lewat **tabel 1 kolom** (anti spasi/backspace tak sengaja) + *auto-save* ke `config.local.json`.
-   - Default `url_allowlist` sudah mengizinkan skema non-internet aman (**`file://*`**, **`blob:*`**, **`data:*`**, **`about:blank`**, **`chrome://print`**, **`edge://print`**) serta jaringan lokal (**`localhost`**, **`127.0.0.1`**, **`192.168.*`**, **`10.*`**) — sehingga **preview tab baru Web LIS (dengan variabel query `?id=...`), cetak PDF, laporan lokal alat, dan koneksi `UniversalPrinterServer` (`127.0.0.1:9191`) berjalan mulus tanpa membuka akses internet luar**.
+   - Akun **`Service`** **100% bebas menginstal `.exe`/`.msi` maupun browsing semua situs internet** (memperbaiki kendala *Split-Token UAC* & kebijakan browser global tanpa perlu mengaktifkan built-in `Administrator`), sementara seluruh akun ber-Role **`Operator`** dikunci di level **Kernel Windows (SRP khusus profil Operator)** pada `Downloads`/`Desktop`/`Documents`/`AppData`/`Temp` + **`RestrictRun`** + blokir CMD/Regedit + `AlwaysInstallElevated = 0`.
+   - Tab **`Manajemen User`** menyembunyikan akun bawaan sistem Windows (`Administrator`, `Guest`, `DefaultAccount`, `WDAGUtilityAccount`) secara permanen, bebas baris draft semu, tombol `Aktifkan/Nonaktifkan` dinamis, sinkronisasi otomatis kebijakan saat tambah user / ubah role `Operator` ↔ `Service`, dan opsi hapus folder `C:\Users\<nama>`.
+2. **Browser Chrome & Edge — Strict Whitelist-Only Khusus `Operator` (`Service` Bebas 100%):**
+   - Kebijakan ketat (`URLBlocklist = "*"` & blokir ekstensi) diterapkan **khusus pada hive profil akun ber-Role `Operator`** (`apply_to_operators_only = true`), sementara `HKLM` global & akun `Service` dibersihkan otomatis sehingga tim IT tetap bebas mengunduh driver/installer.
+   - Dikelola lewat **tabel 1 kolom** (anti spasi/backspace tak sengaja) + *auto-save* ke `config.local.json`. Default `url_allowlist` sudah mengizinkan skema non-internet aman (**`file://*`**, **`blob:*`**, **`data:*`**, **`about:blank`**, **`chrome://print`**, **`edge://print`**) serta jaringan lokal (**`localhost`**, **`127.0.0.1`**, **`192.168.*`**, **`10.*`**) — sehingga **preview tab baru Web LIS (dengan variabel query `?id=...`), cetak PDF, laporan lokal alat, dan koneksi `UniversalPrinterServer` (`127.0.0.1:9191`) berjalan mulus tanpa membuka akses internet luar**.
 3. **Tab `Optimasi & Utility` (Hemat RAM & Optimasi Printer — Auto Live Scan):**
    - Otomatis melakukan *Live Scan* setiap kali tab dibuka. Menyediakan 7 optimasi resmi Windows yang aman & reversibel (diterapkan ke `Service` & seluruh `Operator`):
      1. Matikan Animasi Jendela *(font tetap tajam)*
@@ -51,11 +51,11 @@ Seluruh pembuatan dan penamaan akun dilakukan bersih di **Tab `Manajemen User`**
 2. Tab **`Manajemen User`**: **Rename** akun Administrator sekarang menjadi **`Service`** *(aman, data tetap utuh; catatan: jika masih memakai Microsoft Account, ubah dulu ke Local Account di Settings → Accounts → Your info)* → klik **`+ Tambah User Baru`** untuk membuat **`Operator`**.
 3. Lanjutkan langkah penyesuaian tab & **`Terapkan Perubahan`** → **Restart PC**.
 
-> **Verifikasi Akhir:** Login **`Service`** → bebas install `.exe` & `.msi`. Login **`Operator`** → aplikasi kerja, Web LIS (termasuk preview tab baru & cetak), dan file PDF lokal berjalan normal; namun install `.exe`/`.msi` di folder profil `Operator` ditolak Kernel SRP dan CMD/Regedit/aplikasi luar whitelist diblokir.
+> **Verifikasi Akhir:** Login **`Service`** → bebas install `.exe`/`.msi` & bebas browsing semua situs (`chrome://policy` kosong). Login **`Operator`** → aplikasi kerja, Web LIS (termasuk preview tab baru & cetak), dan file PDF lokal berjalan normal; namun situs luar whitelist diblokir, install `.exe`/`.msi` di folder profil `Operator` ditolak Kernel SRP, dan CMD/Regedit/aplikasi luar whitelist diblokir.
 
 ---
 
-## 3. Struktur Folder v2.2.2
+## 3. Struktur Folder v2.2.3
 
 ```text
 win-client-hardening/
@@ -72,13 +72,13 @@ win-client-hardening/
 │   └── Run_Rollback.bat                 # Rollback via CLI (Auto Snapshot / /factory / /dryrun)
 │
 ├── scripts/                             # Engine PowerShell 5.1 modular (komentar Bahasa Indonesia)
-│   ├── gui.ps1                          # GUI WinForms v2.2.2 (8 Tab, Resizable & Maximizable)
+│   ├── gui.ps1                          # GUI WinForms v2.2.3 (8 Tab, Resizable & Maximizable)
 │   ├── scan_system.ps1                  # Scanner kondisi aktual PC (Live State)
 │   ├── snapshot_manager.ps1             # Backup lengkap Fail-Safe & Exact Restore
 │   ├── user_manager.ps1                 # Manajemen User Lokal (Role Service/Operator + Anti-Lockout)
 │   ├── apply_hardening.ps1              # Engine utama hardening & Kernel SRP khusus Operator
 │   ├── usb_control.ps1                  # Kontrol USB Storage & HP/MTP
-│   ├── chrome_policy.ps1                # Kebijakan Google Chrome & Microsoft Edge (Whitelist-Only)
+│   ├── chrome_policy.ps1                # Kebijakan Chrome & Edge (Per-Role Operator, Service Bebas)
 │   ├── ssh_control.ps1                  # Pengamanan OpenSSH Server (Remote Service IT)
 │   ├── utility_tweak.ps1                # 7 Optimasi Hemat RAM & Printer Jaringan (SNMP/BiDi)
 │   ├── update_checker.ps1               # Deteksi versi terbaru & Changelog dari GitHub Public

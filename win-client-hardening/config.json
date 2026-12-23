@@ -1,8 +1,8 @@
 {
-  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.2.2 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
+  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.2.3 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
   "metadata": {
     "toolkit_name": "Windows Client Security Hardening Toolkit",
-    "version": "2.2.2",
+    "version": "2.2.3",
     "target_environment": "Kantor Client Windows 10/11 (Pro & Home) - Bukan Server"
   },
   "general": {
@@ -290,8 +290,9 @@
   ],
   "chrome_policy": {
     "mode": "whitelist_only",
+    "apply_to_operators_only": true,
     "apply_to_edge_also": true,
-    "_keterangan_mode": "Strict Whitelist-Only: URLBlocklist otomatis diisi '*' (blokir semua situs internet). Hanya domain di url_allowlist yang dapat dibuka di Chrome & Edge.",
+    "_keterangan_mode": "Strict Whitelist-Only Khusus Role Operator (v2.2.3): URLBlocklist '*' hanya diterapkan ke hive profil akun ber-Role Operator. Akun Service dibersihkan otomatis sehingga 100% bebas browsing semua situs.",
     "block_all_extensions_by_default": true,
     "extension_allowlist": [
       "ddkjiahejlhfcafbddmgiahcphecmpfh"

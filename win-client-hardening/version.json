@@ -1,12 +1,12 @@
 {
-  "version": "2.2.2",
+  "version": "2.2.3",
   "released_at": "2026-12-23",
   "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
   "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
   "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
   "highlights": [
-    "Baru di v2.2.2: Menambahkan skema internal aman (file://*, blob:*, data:*, about:blank, chrome://print, edge://print) ke default URL Allowlist Chrome & Edge agar preview tab baru Web LIS, file PDF/laporan lokal, & dialog cetak selalu lancar tanpa membuka akses internet",
-    "Baru di v2.2.2: Pembaruan dokumentasi README.md lengkap mencakup Tab Optimasi & Utility (7 opsi termasuk Printer SNMP/BiDi), Auto-Update Checker, dan panduan PC Kantor / Alat Lab / Web LIS",
-    "Dari v2.2.1: Opsi #7 di Tab Optimasi & Utility untuk mematikan otomatis SNMP Status Enabled & Enable Bidirectional Support pada printer jaringan/fisik + auto-restart Spooler"
+    "Baru di v2.2.3: Kebijakan Browser Chrome & Edge (Strict Whitelist-Only) kini dipindah ke level Per-Role KHUSUS akun Operator (HKEY_USERS\\<OperatorSID>) - akun Service kini 100% BEBAS browsing semua situs (driver, GitHub, installer) tanpa terkena blokir!",
+    "Baru di v2.2.3: Pembersihan otomatis kebijakan global HKLM lama saat diterapkan ulang (migrasi aman membawa daftar URLAllowlist lama ke profil Operator), serta sinkronisasi otomatis saat tambah user Operator baru atau ganti role Operator <-> Service",
+    "Dari v2.2.2: Default URL Allowlist mendukung skema lokal aman (file://*, blob:*, data:*, about:blank, chrome://print, edge://print) untuk preview tab baru Web LIS & PDF lokal"
   ]
 }

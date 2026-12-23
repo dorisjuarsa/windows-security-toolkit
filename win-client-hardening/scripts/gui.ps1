@@ -102,7 +102,7 @@ $fontMono       = New-Object System.Drawing.Font("Consolas", 9, [System.Drawing.
 # FORM UTAMA
 # ==============================================================================
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.2"
+$form.Text = "Windows 10/11 Client Security Hardening Toolkit v2.2.3"
 $form.ClientSize = New-Object System.Drawing.Size(1080, 740)
 $form.MinimumSize = New-Object System.Drawing.Size(960, 740)
 $form.StartPosition = "CenterScreen"
@@ -300,7 +300,7 @@ $chkDefender   = New-ModuleCheckbox -X 18 -Y 148 -Text "5. Windows Defender CFA 
 $chkFirewall   = New-ModuleCheckbox -X 18 -Y 178 -Text "6. Windows Firewall (Blokir SMB 445 Inbound, Izinkan Accurate 3050 & AnyDesk 7070)" -Checked ([bool]$m.enable_firewall_hardening)
 $chkUsb        = New-ModuleCheckbox -X 18 -Y 208 -Text "7. Kontrol USB Storage & HP/MTP (Mouse/Keyboard Aman) -> Target:" -Checked ([bool]$m.enable_usb_control)
 $chkUsb.Size   = New-Object System.Drawing.Size(680, 24)
-$chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Chrome & Edge (Strict Whitelist-Only: blokir '*' diluar Allowlist)" -Checked ([bool]$m.enable_chrome_policy)
+$chkChrome     = New-ModuleCheckbox -X 18 -Y 242 -Text "8. Kebijakan Browser Chrome & Edge (Khusus Role Operator: Whitelist-Only, Service Bebas)" -Checked ([bool]$m.enable_chrome_policy)
 $chkSsh        = New-ModuleCheckbox -X 18 -Y 276 -Text "9. OpenSSH Server (Remote Service IT via SSH - Hanya Service & Firewall Terbatas)" -Checked ([bool]$m.enable_openssh_server)
 
 $cmbUsbModeMain = New-Object System.Windows.Forms.ComboBox
@@ -471,14 +471,14 @@ $grpUsbQuick.Controls.Add($lblUsbNote)
 
 # GroupBox Google Chrome & Edge Policy Editor (STRICT WHITELIST-ONLY - TABEL 1 KOLOM TANPA TEXTAREA)
 $grpChromeQuick = New-Object System.Windows.Forms.GroupBox
-$grpChromeQuick.Text = "Kebijakan Browser Google Chrome & Microsoft Edge (Strict Whitelist-Only)"
+$grpChromeQuick.Text = "Kebijakan Browser Google Chrome & Microsoft Edge (Khusus Role Operator - Service Bebas 100%)"
 $grpChromeQuick.Font = $fontBold
 $grpChromeQuick.Location = New-Object System.Drawing.Point(14, 142)
 $grpChromeQuick.Size = New-Object System.Drawing.Size(1012, 336)
 $tabUsbChr.Controls.Add($grpChromeQuick)
 
 $lblChromeModeBanner = New-Object System.Windows.Forms.Label
-$lblChromeModeBanner.Text = "Mode Ketat Aktif: SEMUA situs internet ('*') diblokir otomatis. HANYA domain di tabel URL Allowlist yang dapat dibuka oleh pengguna."
+$lblChromeModeBanner.Text = "Mode Ketat Khusus Operator: SEMUA situs internet ('*') diblokir pada akun Operator kecuali tabel URL Allowlist. Akun Service 100% BEBAS browsing."
 $lblChromeModeBanner.Font = $fontNormal
 $lblChromeModeBanner.ForeColor = [System.Drawing.Color]::FromArgb(15, 118, 110)
 $lblChromeModeBanner.Location = New-Object System.Drawing.Point(18, 22)
@@ -1448,12 +1448,20 @@ function Update-DashboardStatus {
         $lblUsbLiveBadge.ForeColor = [System.Drawing.Color]::DarkOrange
     }
 
-    # 3. Chrome & Edge Policy
+    # 3. Chrome & Edge Policy (v2.2.3: Per-Role Operator, Service Bebas)
     $chrSt = Get-ChromePolicyStatus
     if ($chrSt.IsConfigured) {
-        $edgeTag = if ($chrSt.EdgeConfigured) { "+Edge" } else { "" }
-        $lblStatChrome.Text = "Aktif$edgeTag ($($chrSt.AllowlistCount) Allow)"
-        $lblStatChrome.ForeColor = [System.Drawing.Color]::DarkGreen
+        if ($chrSt.Scope -eq "OperatorOnly") {
+            $lblStatChrome.Text = "Khusus Op ($($chrSt.AllowlistCount) Allow)"
+            $lblStatChrome.ForeColor = [System.Drawing.Color]::DarkGreen
+        } elseif ($chrSt.Scope -eq "GlobalHKLM" -or $chrSt.Scope -eq "MixedLegacy") {
+            $lblStatChrome.Text = "HKLM Lama! (Terapkan)"
+            $lblStatChrome.ForeColor = [System.Drawing.Color]::DarkGoldenrod
+        } else {
+            $edgeTag = if ($chrSt.EdgeConfigured) { "+Edge" } else { "" }
+            $lblStatChrome.Text = "Aktif$edgeTag ($($chrSt.AllowlistCount) Allow)"
+            $lblStatChrome.ForeColor = [System.Drawing.Color]::DarkGreen
+        }
     } else {
         $lblStatChrome.Text = "Belum Diatur"
         $lblStatChrome.ForeColor = [System.Drawing.Color]::DarkOrange
@@ -1852,7 +1860,16 @@ function Sync-GuiFromLiveState {
     $stDef = if ($script:LiveState.Defender.CfaMode -ne "Disabled") { $script:LiveState.Defender.CfaMode } else { "Nonaktif" }
     $stFw  = if ($script:LiveState.Firewall.AllProfilesEnabled -and $script:LiveState.Firewall.ToolkitRulesCount -gt 0) { "Aktif" } else { "Default" }
     $stUsb = $script:LiveState.Usb.Mode
-    $stChr = if ($script:LiveState.Chrome.IsConfigured) { "Aktif" } else { "Belum Diatur" }
+    $stChr = "Belum Diatur"
+    if ($script:LiveState.Chrome.IsConfigured) {
+        if ($script:LiveState.Chrome.Scope -eq "OperatorOnly") {
+            $stChr = "Khusus Operator ($($script:LiveState.Chrome.OperatorCount))"
+        } elseif ($script:LiveState.Chrome.Scope -eq "GlobalHKLM" -or $script:LiveState.Chrome.Scope -eq "MixedLegacy") {
+            $stChr = "HKLM Lama - Terapkan Ulang"
+        } else {
+            $stChr = "Aktif"
+        }
+    }
 
     $stSsh = "Nonaktif"
     try {
@@ -1867,7 +1884,7 @@ function Sync-GuiFromLiveState {
     $chkDefender.Text   = "5. Windows Defender CFA + Whitelist (Accurate, Office 2021, AnyDesk)  [$stDef]"
     $chkFirewall.Text   = "6. Windows Firewall (Blokir SMB 445, Izinkan Accurate 3050 & AnyDesk)  [$stFw]"
     $chkUsb.Text        = "7. Kontrol USB Storage & HP/MTP [PC: $stUsb] -> Target:"
-    $chkChrome.Text     = "8. Kebijakan Browser Chrome & Edge (Strict Whitelist-Only)  [$stChr]"
+    $chkChrome.Text     = "8. Kebijakan Browser Chrome & Edge (Khusus Role Operator, Service Bebas)  [$stChr]"
     $chkSsh.Text        = "9. OpenSSH Server (Remote Service IT via SSH)  [$stSsh]"
 
     # Jika PC sudah menerapkan mode USB (Disable/ReadOnly), pertahankan mode aktif itu di dropdown target
@@ -1938,8 +1955,8 @@ function Get-ChangeDiffSummary {
         [void]$lines.Add("- USB Storage: $($live.Usb.Mode) -> $TargetUsbMode")
     }
     if ($SkipModules -notcontains "chrome") {
-        $curC = if ($live.Chrome.IsConfigured) { "Aktif ($($live.Chrome.Mode))" } else { "Belum Diatur" }
-        [void]$lines.Add("- Chrome & Edge Policy: $curC -> $TargetChromeMode (Mode Daftar: $ListMode)")
+        $curC = if ($live.Chrome.IsConfigured) { "$($live.Chrome.ScopeLabel)" } else { "Belum Diatur" }
+        [void]$lines.Add("- Chrome & Edge Policy: $curC -> $TargetChromeMode KHUSUS Role Operator, akun Service BEBAS 100% (Mode Daftar: $ListMode)")
     }
     if ($SkipModules -notcontains "ssh") {
         [void]$lines.Add("- OpenSSH Server: Konfigurasi / Aktifkan Remote Service IT")
@@ -2072,7 +2089,7 @@ $btnPullChromeLive.Add_Click({
     }
     Set-SingleColListView -ListViewCtrl $lvChromeAllow    -Values @($live.Chrome.UrlAllowlist)
     Set-SingleColListView -ListViewCtrl $lvChromeExtAllow -Values @($live.Chrome.ExtensionAllowlist)
-    [System.Windows.Forms.MessageBox]::Show("Daftar URL Allowlist & Extension Allowlist yang sedang aktif di Registry PC berhasil ditarik ke tabel editor.", "Berhasil", "OK", "Information") | Out-Null
+    [System.Windows.Forms.MessageBox]::Show("Daftar URL Allowlist & Extension Allowlist yang sedang aktif ($($live.Chrome.ScopeLabel)) berhasil ditarik ke tabel editor.", "Berhasil", "OK", "Information") | Out-Null
 })
 
 # Event tombol + Tambah / Hapus & tombol Enter pada tabel URL Allowlist & Extension Allowlist Chrome
@@ -2192,6 +2209,9 @@ function Show-AddUserDialog {
             if ($newRole -eq "Operator") {
                 try {
                     Invoke-ApplyOperatorPolicyToAllOperators -Config $script:Config -OnlyUsername $newUser -Callback $script:GuiLogCallback
+                    if ($script:Config.modules.enable_chrome_policy -eq $true -and $null -ne $script:Config.chrome_policy) {
+                        Set-ChromePolicy -ChromeConfig $script:Config.chrome_policy -ApplyMode "Merge" -OnlyUsername $newUser -LogCallback $script:GuiLogCallback | Out-Null
+                    }
                 } catch {
                     & $script:GuiLogCallback "Peringatan sinkronisasi kebijakan Operator baru '$newUser': $($_.Exception.Message)" "WARN"
                 }
@@ -2278,9 +2298,9 @@ $btnUserRole.Add_Click({
     $selUser = $lvUsers.SelectedItems[0].Tag
     $targetRole = if ($selUser.IsAdmin) { "Operator" } else { "Service" }
     $effectNote = if ($targetRole -eq "Operator") {
-        "Pembatasan Role Operator (Strict App Whitelist / RestrictRun, blokir CMD & Regedit) akan otomatis diterapkan."
+        "Pembatasan Role Operator (Strict App Whitelist / RestrictRun, blokir CMD & Regedit, serta Chrome & Edge Whitelist-Only) akan otomatis diterapkan."
     } else {
-        "Seluruh pembatasan Operator (RestrictRun, CMD, Regedit) akan otomatis dicabut sehingga akun bebas penuh sebagai Service."
+        "Seluruh pembatasan Operator (RestrictRun, CMD, Regedit, serta blokir situs Chrome & Edge) akan otomatis dicabut sehingga akun bebas penuh sebagai Service."
     }
     $ask = [System.Windows.Forms.MessageBox]::Show(
         "Ubah peran akun '$($selUser.Name)' dari '$($selUser.Role)' menjadi '$targetRole'?`r`n`r`n$effectNote",
@@ -2295,8 +2315,12 @@ $btnUserRole.Add_Click({
         try {
             if ($targetRole -eq "Operator") {
                 Invoke-ApplyOperatorPolicyToAllOperators -Config $script:Config -OnlyUsername $selUser.Name -Callback $script:GuiLogCallback
+                if ($script:Config.modules.enable_chrome_policy -eq $true -and $null -ne $script:Config.chrome_policy) {
+                    Set-ChromePolicy -ChromeConfig $script:Config.chrome_policy -ApplyMode "Merge" -OnlyUsername $selUser.Name -LogCallback $script:GuiLogCallback | Out-Null
+                }
             } else {
                 Clear-OperatorUserHivePolicy -Username $selUser.Name -Callback $script:GuiLogCallback
+                Clear-UserBrowserPolicy -Username $selUser.Name -LogCallback $script:GuiLogCallback | Out-Null
                 Sync-OperatorProfileSrpRules -Config $script:Config -Callback $script:GuiLogCallback
             }
         } catch {
@@ -3653,6 +3677,6 @@ $form.Add_Shown({
 Populate-GuiFromConfig
 Sync-GuiFromLiveState
 Update-DashboardStatus
-& $script:GuiLogCallback "Toolkit v2.2.2 siap. Role Service & Operator aktif, akun bawaan Windows disembunyikan, Service bebas install .exe/.msi." "INFO"
+& $script:GuiLogCallback "Toolkit v2.2.3 siap. Role Service & Operator aktif: Service bebas install .exe/.msi & browsing 100%, Chrome/Edge Whitelist-Only khusus Operator." "INFO"
 
 [void]$form.ShowDialog()

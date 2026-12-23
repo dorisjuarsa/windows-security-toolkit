@@ -4,6 +4,14 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [2.2.3] — 2026-12-23
+### Kebijakan Browser Chrome & Edge Per-Role (`Operator`-Only, `Service` Bebas 100%)
+- **Akun `Service` Kini 100% Bebas Browsing:** Memindahkan penulisan kebijakan Google Chrome & Microsoft Edge (`URLBlocklist = "*"`, `URLAllowlist`, ekstensi, Safe Browsing, dll.) dari level global mesin (`HKLM`) ke hive profil masing-masing akun ber-Role **`Operator`** (`HKEY_USERS\<OperatorSID>\Software\Policies\Google\Chrome` & `Microsoft\Edge`) dengan opsi default `"apply_to_operators_only": true`.
+- **Migrasi Otomatis & Pembersihan `HKLM` Lama:** Saat menerapkan ulang di PC yang sebelumnya memakai `v2.2.0`–`v2.2.2`, toolkit otomatis menyalin daftar `URLAllowlist` lama ke profil `Operator` (mode `Merge`) lalu menghapus kebijakan global `HKLM` dan hive akun `Service` agar teknisi `Service` langsung bebas browsing.
+- **Sinkronisasi Otomatis Lifecycle User & Live Scan:** Membuat user `Operator` baru atau menurunkan `Service` → `Operator` di Tab `Manajemen User` otomatis menerapkan kebijakan Chrome & Edge; menaikkan `Operator` → `Service` otomatis mencabut blokir browser dari akun tersebut; serta `scan_system.ps1`, Dashboard, dan `Reset-ChromePolicy` mendukung penuh deteksi & pembersihan per-profil.
+
+---
+
 ## [2.2.2] — 2026-12-23
 ### Kompatibilitas Web LIS, Preview Tab Baru & File Lokal
 - **Default Browser `url_allowlist` Lebih Fleksibel Tanpa Membuka Internet:** Menambahkan `file://*`, `blob:*`, `data:*`, `about:blank`, `chrome://print`, dan `edge://print` ke `config.json` agar preview PDF/laporan di tab baru pada Web LIS, file lokal (`.pdf`/`.png`/laporan alat), serta cetak dari browser selalu lancar sambil tetap memblokir 100% situs internet luar (`*`).
