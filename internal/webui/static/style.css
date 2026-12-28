@@ -417,3 +417,50 @@ textarea { width: 100%; font-family: Consolas, monospace; font-size: 12px; resiz
   color: var(--muted);
   line-height: 1.45;
 }
+.scan-live {
+  margin-top: 6px;
+  width: 100%;
+  background: #f1f5f9;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: Consolas, monospace;
+  font-size: 11.5px;
+  color: #334155;
+  text-align: left;
+  word-break: break-word;
+  max-height: 68px;
+  overflow: hidden;
+}
+.result-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.result-banner.ok {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+.result-banner.err {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+.result-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  flex-shrink: 0;
+  color: #fff;
+}
+.result-banner.ok .result-icon { background: #16a34a; }
+.result-banner.err .result-icon { background: #dc2626; }

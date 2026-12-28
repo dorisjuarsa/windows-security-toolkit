@@ -59,12 +59,17 @@
     });
   }
 
-  function setScanLock(on, title = "Memindai Kondisi Nyata PC...", sub = "Menyelaraskan status keamanan, daftar user, firewall, dan optimasi. Mohon tunggu hingga selesai.") {
+  function setScanLock(on, title = "Memindai Kondisi Nyata PC...", sub = "Menyelaraskan status keamanan, daftar user, firewall, dan optimasi. Mohon tunggu hingga selesai.", showLiveLine = false) {
     const ov = $("scanOverlay");
     if (!ov) return;
     if (on) {
       $("scanOverlayTitle").textContent = title;
       $("scanOverlaySub").textContent = sub;
+      const liveEl = $("scanOverlayLive");
+      if (liveEl) {
+        liveEl.classList.toggle("hidden", !showLiveLine);
+        if (showLiveLine) liveEl.textContent = "Menyiapkan eksekusi...";
+      }
       ov.classList.remove("hidden");
     } else {
       ov.classList.add("hidden");
@@ -122,6 +127,12 @@
     term.scrollTop = term.scrollHeight;
     state.logCount++;
     $("logCounter").textContent = String(state.logCount);
+
+    // Tampilkan 1 baris progres terbaru di dalam Overlay Lock agar user langsung melihat proses berjalan
+    const liveEl = $("scanOverlayLive");
+    if (liveEl && !liveEl.classList.contains("hidden") && entry.message) {
+      liveEl.textContent = `[${entry.level || "INFO"}] ${entry.message}`;
+    }
   }
 
   function startLogStream() {
@@ -1160,11 +1171,13 @@
         onClick: async (c) => {
           c();
           setBusy(true, `Mengunduh & memverifikasi SHA-256 v${st.latest_version}...`);
+          setScanLock(true, `Memperbarui ke v${st.latest_version}...`, "Mengunduh binary baru, memverifikasi checksum SHA-256, dan memulai ulang aplikasi otomatis. Halaman akan dimuat ulang...", true);
           try {
             const r = await api("/api/version/apply", { method: "POST" });
             showToast(r.message || "Update berhasil! Memulai ulang...", "ok");
             setTimeout(() => window.location.reload(), 3500);
           } catch (e) {
+            setScanLock(false);
             showToast("Update gagal: " + e.message, "err");
             setBusy(false);
           }
@@ -1182,18 +1195,56 @@
   });
 
   // ---- COMMON HELPERS & TOPBAR ACTIONS ----
+  function showResultDialog(isOk, title, message) {
+    const icon = isOk ? "&#10003;" : "!";
+    const cls = isOk ? "ok" : "err";
+    openModal(
+      isOk ? "Proses Selesai" : "Proses Gagal / Perlu Perhatian",
+      `<div class="result-banner ${cls}">
+         <span class="result-icon">${icon}</span>
+         <div>
+           <div>${escapeHtml(title)}</div>
+           <div style="font-weight:400;font-size:12.5px;margin-top:3px;">${escapeHtml(message)}</div>
+         </div>
+       </div>`,
+      [
+        {
+          label: "Lihat Detail Log",
+          cls: "btn-ghost",
+          onClick: (c) => { c(); switchTab("logs"); },
+        },
+        {
+          label: "OK, Mengerti",
+          cls: isOk ? "btn-primary" : "btn-danger",
+          onClick: (c) => c(),
+        },
+      ]
+    );
+  }
+
   async function runMutating(label, fn) {
-    switchTab("logs");
     setBusy(true, label);
+    setScanLock(true, label, "Mohon tunggu, jangan tutup browser atau aplikasi hingga proses selesai sepenuhnya.", true);
+    let finalOk = false;
+    let finalMsg = "Perubahan berhasil diterapkan dan status PC telah diperbarui.";
     try {
-      await fn();
+      const resMsg = await fn();
+      if (typeof resMsg === "string" && resMsg.trim() !== "") {
+        finalMsg = resMsg;
+      }
+      setScanLock(true, "Memperbarui Status PC...", "Menyinkronkan tampilan Dashboard dengan kondisi terbaru PC...", false);
       await refreshBootstrapConfigOnly();
-      await refreshLiveState();
+      await refreshLiveState(false);
+      finalOk = true;
     } catch (e) {
-      showToast(e.message, "err");
+      finalOk = false;
+      finalMsg = e.message || "Terjadi kesalahan saat menjalankan proses.";
+      showToast(finalMsg, "err");
     } finally {
+      setScanLock(false);
       setBusy(false);
     }
+    showResultDialog(finalOk, finalOk ? label.replace(/\.\.\.$/, "") + " — Berhasil!" : label.replace(/\.\.\.$/, "") + " — Gagal", finalMsg);
   }
 
   async function refreshBootstrapConfigOnly() {

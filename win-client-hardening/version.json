@@ -1,15 +1,15 @@
 {
-  "version": "3.0.3",
+  "version": "3.0.4",
   "released_at": "2026-12-28",
   "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
   "download_url": "https://github.com/dorisjuarsa/windows-security-toolkit/releases",
   "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
   "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
   "exe_url": "https://github.com/dorisjuarsa/windows-security-toolkit/raw/main/dist/WindowsSecurityToolkit.exe",
-  "exe_sha256": "eb28ab7aa53d146cc2b1cb6f44e6369eae76e07aeecca8cbe8deab641dba9bfc",
+  "exe_sha256": "90694e338cced5cdf79f074d4004ce24520a667796187c69e486ecb686f58057",
   "highlights": [
-    "Baru di v3.0.3: Screen Lock Overlay otomatis saat Dashboard memindai kondisi nyata PC (startup, refresh browser, Scan Live, & Auto Live Scan Optimasi) agar pengguna tidak salah klik sebelum seluruh data aktual siap",
-    "Perbaikan di v3.0.2–v3.0.3: Menghilangkan output mentah '#< CLIXML' di Log Eksekusi Web Dashboard & warning palsu ACL Registry Feeds pada Windows 10 22H2 / Windows 11",
+    "Baru di v3.0.4: Full-Screen Lock Overlay + 1 baris progres live berjalan di SEMUA proses (Terapkan Hardening, Optimasi & Utility, USB, Browser, Firewall & SSH, Whitelist, Manajemen User, Snapshot & Rollback) diikuti pop-up hasil 'Berhasil / Gagal' yang jelas sehingga teknisi tidak perlu membaca log mentah",
+    "Dari v3.0.3: Screen Lock Overlay otomatis saat Live Scan / Refresh, penghapusan output mentah '#< CLIXML', dan perbaikan warning ACL Registry Feeds Win 10/11",
     "Dari v3.0.1: Opsi #8 Anti-Sleep & USB Selalu Aktif + pilihan waktu Matikan Monitor (5/10/15/30 menit)"
   ]
 }

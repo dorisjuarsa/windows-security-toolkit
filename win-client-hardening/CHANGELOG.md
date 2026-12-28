@@ -4,6 +4,13 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [3.0.4] — 2026-12-28
+### Overlay Kunci Layar & Pop-up Status Selesai pada Seluruh Proses
+- **Full-Screen Lock Overlay di Semua Proses Eksekusi:** Setiap klik tombol aksi (Terapkan Hardening Utama, Optimasi & Utility, USB, Browser, Firewall & SSH, Whitelist App, Manajemen User, Backup Snapshot, Exact Restore, & Reset Total) kini mengunci layar dengan overlay spinner + 1 baris status progres real-time agar pengguna tidak salah klik selama proses berlangsung.
+- **Pop-up Konfirmasi Hasil Selesai (`Berhasil` / `Gagal`):** Begitu proses selesai dan status PC diperbarui, langsung muncul dialog hasil yang jelas dengan tombol `OK, Mengerti` & opsi `Lihat Detail Log` (tidak lagi memaksa pengguna membaca log teknis untuk memastikan selesai).
+
+---
+
 ## [3.0.3] — 2026-12-28
 ### Safety Screen Lock saat Memindai & Log Bersih
 - **Screen Lock Overlay Otomatis saat Live Scan:** Menambahkan overlay kunci layar penuh (*blur + spinner*) setiap kali Dashboard sedang memuat awal (`init`), *refresh* halaman, klik `Scan Live`, klik `Baca dari PC (Live)`, atau saat *Auto Live Scan* Tab `Optimasi & Utility` berjalan — mencegah teknisi menekan tombol sebelum seluruh status aktual PC selesai dibaca.
