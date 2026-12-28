@@ -1,12 +1,15 @@
 {
-  "version": "2.2.3",
-  "released_at": "2026-12-23",
+  "version": "3.0.0",
+  "released_at": "2026-12-28",
   "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
+  "download_url": "https://github.com/dorisjuarsa/windows-security-toolkit/releases",
   "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
   "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
+  "exe_url": "https://github.com/dorisjuarsa/windows-security-toolkit/raw/main/dist/WindowsSecurityToolkit.exe",
+  "exe_sha256": "f320cf11c922365c5233a3fc8c3a3ba4b8ea9140e089f07fd6fe8d0e681c6ca9",
   "highlights": [
-    "Baru di v2.2.3: Kebijakan Browser Chrome & Edge (Strict Whitelist-Only) kini dipindah ke level Per-Role KHUSUS akun Operator (HKEY_USERS\\<OperatorSID>) - akun Service kini 100% BEBAS browsing semua situs (driver, GitHub, installer) tanpa terkena blokir!",
-    "Baru di v2.2.3: Pembersihan otomatis kebijakan global HKLM lama saat diterapkan ulang (migrasi aman membawa daftar URLAllowlist lama ke profil Operator), serta sinkronisasi otomatis saat tambah user Operator baru atau ganti role Operator <-> Service",
-    "Dari v2.2.2: Default URL Allowlist mendukung skema lokal aman (file://*, blob:*, data:*, about:blank, chrome://print, edge://print) untuk preview tab baru Web LIS & PDF lokal"
+    "Baru di v3.0.0: Arsitektur Hybrid Go (Golang) + Embedded Web Dashboard modern + Embedded PowerShell 5.1 Security Engine dalam 1 file WindowsSecurityToolkit.exe (~8 MB, Pure Go CGO_ENABLED=0, tanpa jendela CMD hitam, auto-elevate UAC)!",
+    "Baru di v3.0.0: Hybrid Online/Offline Installer (WindowsSecurityToolkit-Setup.exe) ke C:\\WindowsSecurityToolkit\\ + Auto-Update 1-Klik terverifikasi SHA-256 yang sekaligus memperbarui binary & seluruh engine .ps1 secara atomik tanpa menimpa config.local.json, logs\\, & backups\\",
+    "Baru di v3.0.0: Dashboard lokal dikunci ketat ke 127.0.0.1 + token sesi acak (HttpOnly/SameSite=Strict), Live Log Streaming real-time (SSE), auto-save lintas tab sebelum Terapkan Perubahan, native Browse .exe Win32, serta Mini System Tray On-Demand"
   ]
 }

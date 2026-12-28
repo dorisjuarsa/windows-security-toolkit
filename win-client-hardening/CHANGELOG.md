@@ -4,6 +4,18 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [3.0.0] — 2026-12-28
+### Arsitektur Hybrid Go (Golang) + Embedded Web Dashboard + Embedded PS1 Engine
+- **Single Binary `WindowsSecurityToolkit.exe` (Pure Go `CGO_ENABLED=0`):** Mengganti antarmuka WinForms dengan Dashboard Web modern (`//go:embed`) yang ringan (~8 MB), responsif, bebas jendela CMD hitam (`-H=windowsgui`), dilengkapi **auto-elevate UAC** (`ShellExecuteW runas`) dan **Mini System Tray On-Demand** (tanpa auto-start).
+- **Embedded PowerShell 5.1 Engine:** Seluruh skrip keamanan yang sudah teruji (`apply_hardening.ps1`, `chrome_policy.ps1`, `user_manager.ps1`, `snapshot_manager.ps1`, `usb_control.ps1`, `ssh_control.ps1`, `utility_tweak.ps1`, `scan_system.ps1`, `rollback.ps1`) ditanam ke dalam binary dan disinkronkan otomatis ke `scripts/` saat start — nol regresi engine keamanan sekaligus bebas versi belang saat update!
+- **Keamanan Dashboard Lokal Ketat:** Hanya di-bind ke `127.0.0.1` (default port `9292`, auto-fallback bila terpakai) dan diproteksi **session token acak** (`HttpOnly; SameSite=Strict` cookie + validasi `Origin` & loopback). Password user dikirim aman lewat environment variable sementara (tidak pernah lewat argumen CLI atau log).
+- **UX Baru Anti Lupa Simpan & Live Log SSE:** Klik `Terapkan Perubahan` di Tab `Hardening Utama` kini otomatis ikut menyimpan perubahan di Tab Browser, Firewall & SSH, serta Whitelist App ke `config.local.json`. Output eksekusi mengalir real-time berwarna lewat *Server-Sent Events* (SSE), lengkap dengan dialog native Win32 `Browse .exe` dan Auto Live Scan di Tab `Optimasi & Utility`.
+- **`WindowsSecurityToolkit-Setup.exe` & 1-Klik Auto-Update SHA-256:** Installer GUI Hybrid Online/Offline memasang rapi ke `C:\WindowsSecurityToolkit\` (melindungi `config.local.json`, `logs\`, & `backups\`), ditambah tombol 1-klik **Update Sekarang** di header Dashboard dengan verifikasi header PE `MZ` & checksum `exe_sha256` serta *atomic swap* (`.exe` → `.exe.old`).
+- **Build Pipeline Linux → Windows & GitHub Actions:** `./build.sh` menghasilkan sekaligus `Setup.exe`, portable `.exe`, `exe_sha256`, dan paket `.zip`, plus `.github/workflows/release.yml` otomatis rilis saat push tag `v*`.
+- **Siap Ekosistem `UniversalPrinterServer`:** Menambahkan `C:\UniversalPrinterServer\UniversalPrinterServer.exe` (dan fallback `Program Files`) ke default `whitelisted_apps` agar Auto-Start All Users di akun `Operator` langsung lolos `RestrictRun`, Defender CFA, & Firewall tanpa bolak-balik tambah whitelist manual.
+
+---
+
 ## [2.2.3] — 2026-12-23
 ### Kebijakan Browser Chrome & Edge Per-Role (`Operator`-Only, `Service` Bebas 100%)
 - **Akun `Service` Kini 100% Bebas Browsing:** Memindahkan penulisan kebijakan Google Chrome & Microsoft Edge (`URLBlocklist = "*"`, `URLAllowlist`, ekstensi, Safe Browsing, dll.) dari level global mesin (`HKLM`) ke hive profil masing-masing akun ber-Role **`Operator`** (`HKEY_USERS\<OperatorSID>\Software\Policies\Google\Chrome` & `Microsoft\Edge`) dengan opsi default `"apply_to_operators_only": true`.

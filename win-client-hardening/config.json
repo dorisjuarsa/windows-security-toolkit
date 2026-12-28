@@ -1,8 +1,8 @@
 {
-  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v2.2.3 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
+  "_keterangan": "Template baseline Windows 10/11 Client Security Hardening Toolkit v3.0.0 (aman untuk repo Git public). Override khusus kantor disimpan terpisah di config.local.json.",
   "metadata": {
     "toolkit_name": "Windows Client Security Hardening Toolkit",
-    "version": "2.2.3",
+    "version": "3.0.0",
     "target_environment": "Kantor Client Windows 10/11 (Pro & Home) - Bukan Server"
   },
   "general": {
@@ -283,6 +283,16 @@
         "C:\\Program Files (x86)\\AnyDesk\\AnyDesk.exe",
         "C:\\Program Files\\AnyDesk\\AnyDesk.exe",
         "C:\\ProgramData\\AnyDesk\\AnyDesk.exe"
+      ],
+      "allow_defender_cfa": true,
+      "allow_firewall": true
+    },
+    {
+      "name": "Universal Printer Server",
+      "category": "Utility",
+      "paths": [
+        "C:\\UniversalPrinterServer\\UniversalPrinterServer.exe",
+        "C:\\Program Files\\UniversalPrinterServer\\UniversalPrinterServer.exe"
       ],
       "allow_defender_cfa": true,
       "allow_firewall": true

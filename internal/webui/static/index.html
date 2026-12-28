@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Windows Security Toolkit v3.0</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- TOP HEADER -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 2L4 5v6c0 5.25 3.4 10.15 8 11.5 4.6-1.35 8-6.25 8-11.5V5l-8-3z"/>
+          <path d="M9 12l2 2 4-4"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">
+          Windows Security Toolkit <span id="hdrVersion" class="ver-pill">v3.0.0</span>
+          <span id="hdrAdminBadge" class="badge badge-neutral">Memuat...</span>
+          <span id="hdrVboxBadge" class="badge badge-info hidden">VirtualBox</span>
+        </div>
+        <div id="hdrSysLine" class="brand-sub">Memindai informasi sistem &amp; hardware...</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button id="btnCopyHwid" class="hwid-btn" title="Klik untuk menyalin Kode Unik PC (HWID)">
+        <span id="hdrHwid">PC-....-....-....</span>
+        <span class="hwid-copy">Salin</span>
+      </button>
+      <button id="btnUpdateBadge" class="btn btn-update-checking">Cek Update...</button>
+      <button id="btnGlobalScan" class="btn btn-ghost">Scan Live</button>
+      <button id="btnAppQuit" class="btn btn-danger-outline" title="Tutup aplikasi &amp; System Tray">Keluar</button>
+    </div>
+  </header>
+
+  <!-- STATUS SUMMARY STRIP (8 CARDS) -->
+  <section class="status-strip">
+    <div class="stat-card"><span class="stat-lbl">Script Host (WSH)</span><strong id="stWsh" class="stat-val">...</strong></div>
+    <div class="stat-card"><span class="stat-lbl">USB Storage</span><strong id="stUsb" class="stat-val">...</strong></div>
+    <div class="stat-card"><span class="stat-lbl">Chrome &amp; Edge</span><strong id="stChrome" class="stat-val">...</strong></div>
+    <div class="stat-card"><span class="stat-lbl">Windows Firewall</span><strong id="stFirewall" class="stat-val">...</strong></div>
+    <div class="stat-card"><span class="stat-lbl">Defender CFA</span><strong id="stCfa" class="stat-val">...</strong></div>
+    <div class="stat-card"><span class="stat-lbl">Akun Kantor</span><strong id="stAccounts" class="stat-val">...</strong></div>
+    <div class="stat-card"><span class="stat-lbl">OpenSSH Server</span><strong id="stSsh" class="stat-val">...</strong></div>
+    <div class="stat-card"><span class="stat-lbl">Mode Config</span><strong id="stConfig" class="stat-val">...</strong></div>
+  </section>
+
+  <!-- BUSY BANNER -->
+  <div id="busyBanner" class="busy-banner hidden">
+    <span class="spinner"></span>
+    <span id="busyLabel">Menjalankan proses...</span>
+    <button id="btnJumpLogs" class="btn btn-sm btn-ghost">Lihat Log Real-Time</button>
+  </div>
+
+  <!-- MAIN WORKSPACE: SIDEBAR NAV + TAB PANELS -->
+  <div class="layout">
+    <nav class="sidebar" id="sidebarNav">
+      <button class="nav-item active" data-tab="main">Hardening Utama</button>
+      <button class="nav-item" data-tab="users">Manajemen User</button>
+      <button class="nav-item" data-tab="usb-chrome">USB &amp; Browser</button>
+      <button class="nav-item" data-tab="net">Firewall &amp; SSH</button>
+      <button class="nav-item" data-tab="apps">Whitelist App</button>
+      <button class="nav-item" data-tab="utility">Optimasi &amp; Utility</button>
+      <button class="nav-item" data-tab="restore">Backup &amp; Rollback</button>
+      <button class="nav-item" data-tab="logs">Log Eksekusi <span id="logCounter" class="nav-count">0</span></button>
+    </nav>
+
+    <main class="content">
+      <!-- TAB 1: HARDENING UTAMA -->
+      <section class="panel active" id="tab-main">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Modul Keamanan Utama</h2>
+              <p class="muted">Centang modul yang ingin diterapkan. Tag berwarna menunjukkan kondisi nyata PC saat ini. Perubahan di tab lain otomatis ikut tersimpan sebelum Apply.</p>
+            </div>
+            <label class="toggle-chip">
+              <input type="checkbox" id="chkDryRun" />
+              <span>Mode Simulasi (Dry-Run)</span>
+            </label>
+          </div>
+
+          <div class="module-list">
+            <label class="mod-row">
+              <input type="checkbox" id="mOperator" checked />
+              <div class="mod-text"><strong>1. Akun Kantor (Role Service &amp; Operator)</strong><span>Kernel SRP khusus profil Operator, Strict App Whitelist (RestrictRun), blokir CMD &amp; Regedit. Service bebas install .exe/.msi.</span></div>
+              <span id="tagOperator" class="badge badge-neutral">...</span>
+            </label>
+            <label class="mod-row">
+              <input type="checkbox" id="mUac" checked />
+              <div class="mod-text"><strong>2. Hardening UAC (Secure Desktop)</strong><span>Wajib verifikasi password Service di Secure Desktop setiap eskalasi hak akses.</span></div>
+              <span id="tagUac" class="badge badge-neutral">...</span>
+            </label>
+            <label class="mod-row">
+              <input type="checkbox" id="mRansomware" checked />
+              <div class="mod-text"><strong>3. Anti-Ransomware, Auto Screen Lock &amp; Kunci ACL</strong><span>Blokir WSH (.vbs/.js/.wsf), SMBv1, AutoRun, LLMNR, tampilkan ekstensi file, auto-lock 10 menit, dan kunci NTFS folder toolkit.</span></div>
+              <span id="tagRansomware" class="badge badge-neutral">...</span>
+            </label>
+            <label class="mod-row">
+              <input type="checkbox" id="mOffice" checked />
+              <div class="mod-text"><strong>4. Keamanan Macro &amp; Protected View Office 2021</strong><span>Blokir macro berbahaya dari internet dan aktifkan Protected View pada Word, Excel, PowerPoint.</span></div>
+              <span id="tagOffice" class="badge badge-neutral">...</span>
+            </label>
+            <label class="mod-row">
+              <input type="checkbox" id="mDefender" checked />
+              <div class="mod-text"><strong>5. Windows Defender CFA + Whitelist Aplikasi</strong><span>Aktifkan PUA Protection &amp; Controlled Folder Access beserta whitelist Accurate, Office 2021, AnyDesk, dan aplikasi divisi.</span></div>
+              <span id="tagDefender" class="badge badge-neutral">...</span>
+            </label>
+            <label class="mod-row">
+              <input type="checkbox" id="mFirewall" checked />
+              <div class="mod-text"><strong>6. Windows Firewall (Default Inbound Block)</strong><span>Aktifkan semua profil Firewall + terapkan aturan preset/custom di Tab Firewall &amp; SSH.</span></div>
+              <span id="tagFirewall" class="badge badge-neutral">...</span>
+            </label>
+            <div class="mod-row">
+              <input type="checkbox" id="mUsb" checked />
+              <div class="mod-text"><strong>7. Kontrol USB Storage &amp; HP/MTP</strong><span>Mouse, keyboard, printer, dan barcode scanner USB tetap normal.</span></div>
+              <select id="selMainUsbMode" class="select-sm">
+                <option value="Disable">Disable (Blokir Total)</option>
+                <option value="ReadOnly">ReadOnly (Hanya Baca)</option>
+                <option value="Enable">Enable (Izinkan Penuh)</option>
+              </select>
+              <span id="tagUsb" class="badge badge-neutral">...</span>
+            </div>
+            <label class="mod-row">
+              <input type="checkbox" id="mChrome" checked />
+              <div class="mod-text"><strong>8. Kebijakan Browser Chrome &amp; Edge (Khusus Role Operator)</strong><span>Strict Whitelist-Only pada seluruh akun Operator. Akun Service dibersihkan otomatis &amp; 100% bebas browsing.</span></div>
+              <span id="tagChrome" class="badge badge-neutral">...</span>
+            </label>
+            <label class="mod-row">
+              <input type="checkbox" id="mSsh" checked />
+              <div class="mod-text"><strong>9. OpenSSH Server (Remote Service IT)</strong><span>Akses SSH terbatas hanya untuk akun Role Service &amp; IP/Subnet yang diizinkan.</span></div>
+              <span id="tagSsh" class="badge badge-neutral">...</span>
+            </label>
+          </div>
+
+          <div class="action-bar">
+            <div class="action-group">
+              <label class="inline-label">Mode Daftar (Chrome/FW):
+                <select id="selListMode" class="select-sm">
+                  <option value="Merge">Merge (Gabung - Aman)</option>
+                  <option value="Replace">Replace (Samakan Template)</option>
+                </select>
+              </label>
+            </div>
+            <div class="action-group">
+              <button id="btnApplyAll" class="btn btn-primary">Terapkan Perubahan</button>
+              <button id="btnReloadTemplate" class="btn btn-secondary">Muat Ulang Config</button>
+              <button id="btnOpenLogsDir1" class="btn btn-ghost">Folder Logs</button>
+            </div>
+          </div>
+          <p class="hint-line">Fail-Safe Backup: Snapshot lengkap (Registry .reg, Firewall .wfw, sshd_config, Defender) otomatis tersimpan di <code>backups\</code> sebelum perubahan diterapkan.</p>
+        </div>
+      </section>
+
+      <!-- TAB 2: MANAJEMEN USER -->
+      <section class="panel" id="tab-users">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Manajemen User Kantor (Role: Service &amp; Operator)</h2>
+              <p class="muted">Akun bawaan Windows (Administrator, Guest, DefaultAccount, WDAGUtilityAccount) disembunyikan permanen. Password tidak pernah disimpan di config atau log.</p>
+            </div>
+            <div class="action-group">
+              <button id="btnAddUser" class="btn btn-primary">+ Tambah User Baru</button>
+              <button id="btnRefreshUsers" class="btn btn-secondary">Refresh</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Username</th>
+                  <th>Nama Tampilan</th>
+                  <th>Role</th>
+                  <th>Status</th>
+                  <th>Keterangan</th>
+                  <th style="width:290px;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyUsers">
+                <tr><td colspan="6" class="empty-cell">Memuat daftar user...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: USB & BROWSER -->
+      <section class="panel" id="tab-usb-chrome">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Kontrol USB Storage &amp; Transfer File HP (MTP/WPD)</h2>
+              <p class="muted">Hanya membatasi flashdisk/HDD USB &amp; transfer file HP. Keyboard, mouse, printer, dan scanner USB tetap berjalan normal.</p>
+            </div>
+            <span id="badgeUsbLive" class="badge badge-neutral">STATUS PC: ...</span>
+          </div>
+          <div class="usb-grid">
+            <div class="usb-checks">
+              <label class="chk-row"><input type="checkbox" id="chkUsbBlock" /> <strong>Blokir USB Storage (Flashdisk / HDD Eksternal)</strong></label>
+              <label class="chk-row indent"><input type="checkbox" id="chkUsbReadOnly" /> Izinkan Hanya Baca saja (Read-Only / tetap blokir copy data keluar)</label>
+              <label class="chk-row"><input type="checkbox" id="chkUsbMtp" checked /> Blokir Transfer File HP via Kabel USB (MTP/WPD - Charge tetap bisa)</label>
+            </div>
+            <div class="usb-btn-wrap">
+              <button id="btnApplyUsb" class="btn btn-primary">Terapkan Kebijakan USB</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Kebijakan Browser Chrome &amp; Edge (Khusus Role Operator)</h2>
+              <p class="muted"><strong>Strict Whitelist-Only:</strong> Semua situs internet (<code>*</code>) diblokir pada akun <strong>Operator</strong> kecuali daftar di bawah. Akun <strong>Service</strong> bebas browsing 100%.</p>
+            </div>
+            <span id="badgeChromeScope" class="badge badge-neutral">...</span>
+          </div>
+
+          <div class="two-col">
+            <div class="list-box">
+              <label class="box-title">URL Allowlist (Situs / Skema Diizinkan)</label>
+              <div class="input-row">
+                <input type="text" id="inpChromeUrl" placeholder="contoh: lis.klinik.local atau *.accurate.id" />
+                <button id="btnAddChromeUrl" class="btn btn-primary btn-sm">+ Tambah</button>
+              </div>
+              <div id="listChromeUrls" class="item-list"></div>
+            </div>
+
+            <div class="list-box">
+              <label class="box-title">Extension Allowlist (ID Ekstensi 32 Huruf)</label>
+              <div class="input-row">
+                <input type="text" id="inpChromeExt" placeholder="contoh: ddkjiahejlhfcafbddmgiahcphecmpfh" />
+                <button id="btnAddChromeExt" class="btn btn-primary btn-sm">+ Tambah</button>
+              </div>
+              <div id="listChromeExts" class="item-list"></div>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <div class="action-group">
+              <button id="btnApplyChrome" class="btn btn-primary">Simpan &amp; Terapkan Browser Policy</button>
+              <button id="btnPullChromeLive" class="btn btn-secondary">Baca dari PC (Live)</button>
+            </div>
+            <button id="btnResetChrome" class="btn btn-danger">Hapus Kebijakan Browser</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: FIREWALL & SSH -->
+      <section class="panel" id="tab-net">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Aturan Windows Firewall (Centang = Aktif)</h2>
+              <p class="muted">Mendukung arah <code>Inbound</code>, <code>Outbound</code>, maupun <code>Both</code> (In+Out) serta daftar IP 1 kolom tanpa koma.</p>
+            </div>
+            <button id="btnAddFwRule" class="btn btn-primary">+ Tambah Aturan</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:44px;">Aktif</th>
+                  <th>Nama Aturan</th>
+                  <th>Arah</th>
+                  <th>Protokol</th>
+                  <th>Port</th>
+                  <th>IP / Subnet</th>
+                  <th>Aksi</th>
+                  <th style="width:120px;">Kelola</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyFwRules"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Pengaturan OpenSSH Server (Remote Service IT)</h2>
+              <p class="muted">Hanya akun ber-Role <strong>Service</strong> yang dapat dipilih untuk login SSH.</p>
+            </div>
+            <span id="badgeSshLive" class="badge badge-neutral">...</span>
+          </div>
+
+          <div class="ssh-grid">
+            <div>
+              <div class="field-row">
+                <label class="field"><span>Port SSH</span><input type="number" id="inpSshPort" value="22" min="1" max="65535" /></label>
+                <label class="chk-row" style="margin-top:22px;"><input type="checkbox" id="chkSshPwAuth" checked /> Izinkan Login Password</label>
+              </div>
+              <label class="box-title" style="margin-top:12px;">Akun Service Diizinkan SSH:</label>
+              <div id="sshUsersBox" class="chip-check-box"></div>
+            </div>
+
+            <div>
+              <label class="box-title">IP / Subnet Diizinkan SSH (1 per baris):</label>
+              <div class="input-row">
+                <input type="text" id="inpSshSrc" list="ipPresetList" placeholder="LocalSubnet atau 192.168.1.10" />
+                <button id="btnAddSshSrc" class="btn btn-primary btn-sm">+ Tambah</button>
+              </div>
+              <div id="listSshSrc" class="item-list compact"></div>
+            </div>
+
+            <div>
+              <label class="box-title">SSH Public Keys (Opsional, 1 key/baris):</label>
+              <textarea id="txtSshKeys" rows="5" placeholder="ssh-ed25519 AAAA..."></textarea>
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <div class="action-group">
+              <button id="btnApplyFwSsh" class="btn btn-primary">Simpan &amp; Terapkan Firewall &amp; SSH</button>
+            </div>
+            <button id="btnDisableSsh" class="btn btn-danger">Nonaktifkan OpenSSH</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: WHITELIST APP -->
+      <section class="panel" id="tab-apps">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Whitelist Aplikasi Kantor (RestrictRun, Defender CFA &amp; Firewall)</h2>
+              <p class="muted">Aplikasi di daftar ini (termasuk Drive <code>D:\</code> seperti alat Lab/Mindray) otomatis diizinkan untuk akun <strong>Operator</strong>.</p>
+            </div>
+            <button id="btnApplyWhitelist" class="btn btn-primary">Simpan &amp; Terapkan Whitelist</button>
+          </div>
+
+          <div class="add-app-bar">
+            <input type="text" id="inpAppName" placeholder="Nama Aplikasi (misal: Universal Printer Server)" />
+            <select id="selAppCat">
+              <option value="InternalApp">InternalApp</option>
+              <option value="Accounting">Accounting</option>
+              <option value="Productivity">Productivity</option>
+              <option value="RemoteSupport">RemoteSupport</option>
+              <option value="Utility">Utility</option>
+              <option value="Other">Other</option>
+            </select>
+            <div class="input-row" style="flex:2;">
+              <input type="text" id="inpAppPath" placeholder="C:\Program Files\...\App.exe" />
+              <button id="btnBrowseExe" class="btn btn-secondary btn-sm">Browse .exe</button>
+            </div>
+            <button id="btnAddApp" class="btn btn-primary btn-sm">+ Tambah</button>
+          </div>
+          <div class="app-flags">
+            <label class="chk-row"><input type="checkbox" id="chkAppCfa" checked /> Izinkan di Defender CFA</label>
+            <label class="chk-row"><input type="checkbox" id="chkAppFw" checked /> Izinkan di Windows Firewall</label>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Aplikasi</th>
+                  <th>Kategori</th>
+                  <th>Path Executable (.exe)</th>
+                  <th>Status di PC</th>
+                  <th style="width:80px;">Hapus</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyApps"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: OPTIMASI & UTILITY -->
+      <section class="panel" id="tab-utility">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Optimasi Performa, Hemat RAM &amp; Printer Jaringan</h2>
+              <p id="lblUtilBanner" class="muted">Auto Live Scan: Memindai kondisi optimasi PC saat ini...</p>
+            </div>
+            <div class="action-group">
+              <button id="btnUtilCheckAll" class="btn btn-secondary btn-sm">Centang Semua</button>
+              <button id="btnUtilUncheckAll" class="btn btn-ghost btn-sm">Hapus Semua</button>
+            </div>
+          </div>
+
+          <div class="module-list">
+            <label class="mod-row"><input type="checkbox" id="uAnim" /><div class="mod-text"><strong>1. Matikan Animasi Jendela</strong><span>Matikan animasi minimize/maximize &amp; taskbar; font tetap halus untuk Accurate/Office.</span></div><span id="uTagAnim" class="badge badge-neutral">...</span></label>
+            <label class="mod-row"><input type="checkbox" id="uSearch" /><div class="mod-text"><strong>2. Sembunyikan Kotak Pencarian di Taskbar</strong><span>Taskbar lebih lega; pencarian di Start Menu tetap berfungsi normal.</span></div><span id="uTagSearch" class="badge badge-neutral">...</span></label>
+            <label class="mod-row"><input type="checkbox" id="uNews" /><div class="mod-text"><strong>3. Matikan News &amp; Interests (Win 10) / Widgets (Win 11)</strong><span>Hemat RAM ~150–300 MB &amp; hentikan proses feed berita latar belakang.</span></div><span id="uTagNews" class="badge badge-neutral">...</span></label>
+            <label class="mod-row"><input type="checkbox" id="uBing" /><div class="mod-text"><strong>4. Matikan Pencarian Web / Bing di Start Menu</strong><span>Pencarian aplikasi lokal menjadi instan tanpa kueri internet.</span></div><span id="uTagBing" class="badge badge-neutral">...</span></label>
+            <label class="mod-row"><input type="checkbox" id="uTips" /><div class="mod-text"><strong>5. Matikan Tips, Saran Aplikasi &amp; Iklan Windows</strong><span>Menghilangkan saran iklan pada Start Menu, Settings &amp; pop-up Windows.</span></div><span id="uTagTips" class="badge badge-neutral">...</span></label>
+            <label class="mod-row"><input type="checkbox" id="uGame" /><div class="mod-text"><strong>6. Matikan Xbox Game Bar &amp; Game DVR</strong><span>Menonaktifkan perekam layar game bawaan yang memakan resource.</span></div><span id="uTagGame" class="badge badge-neutral">...</span></label>
+            <label class="mod-row"><input type="checkbox" id="uPrinter" /><div class="mod-text"><strong>7. Optimasi Printer Jaringan (Anti Macet Port 9100)</strong><span>Matikan otomatis <code>SNMP Status Enabled</code> pada TCP/IP Printer Port &amp; <code>Enable Bidirectional Support</code> + restart Spooler.</span></div><span id="uTagPrinter" class="badge badge-neutral">...</span></label>
+          </div>
+
+          <div class="action-bar">
+            <label class="chk-row"><input type="checkbox" id="uRestartExp" checked /> Restart Windows Explorer otomatis agar perubahan langsung terlihat</label>
+            <button id="btnApplyUtil" class="btn btn-primary">Terapkan Optimasi</button>
+          </div>
+          <p class="hint-line">Murni Registry resmi Windows, aman &amp; reversibel. Berlaku otomatis untuk akun <strong>Service</strong> &amp; seluruh akun <strong>Operator</strong>, dilengkapi Backup Snapshot.</p>
+        </div>
+      </section>
+
+      <!-- TAB 7: BACKUP & ROLLBACK -->
+      <section class="panel" id="tab-restore">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Opsi Utama (Disarankan): Exact Restore Snapshot</h2>
+              <p class="muted">Mengembalikan Registry (.reg), Windows Firewall (.wfw), <code>sshd_config</code>, Defender CFA, dan ExecutionPolicy persis seperti sebelum snapshot. Akun User tidak dihapus.</p>
+            </div>
+            <div class="action-group">
+              <button id="btnCreateSnap" class="btn btn-secondary">Buat Snapshot Manual</button>
+              <button id="btnOpenBackupsDir" class="btn btn-ghost">Folder Backups</button>
+            </div>
+          </div>
+
+          <div class="snap-controls">
+            <select id="selSnapshots" class="select-full"></select>
+            <button id="btnRestoreSnap" class="btn btn-primary">Pulihkan Snapshot Terpilih</button>
+          </div>
+          <div id="snapDetailBox" class="info-box">Memuat daftar backup snapshot...</div>
+        </div>
+
+        <div class="card card-danger">
+          <div class="card-head">
+            <div>
+              <h2>Opsi Cadangan: Reset Total ke Default Windows</h2>
+              <p class="muted">Menghapus seluruh kebijakan toolkit (USB, Chrome/Edge di HKLM &amp; semua akun, OpenSSH, WSH, SRP, UAC, Office, Defender CFA, dan Firewall grup toolkit) ke default standar Windows. Akun <strong>Service</strong> &amp; <strong>Operator</strong> tetap aman.</p>
+            </div>
+            <button id="btnFactoryReset" class="btn btn-danger">Reset Total Default Windows</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: LOG EKSEKUSI REAL-TIME -->
+      <section class="panel" id="tab-logs">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Log Eksekusi Real-Time (SSE Stream)</h2>
+              <p class="muted">Output langsung dari engine PowerShell 5.1. File audit lengkap tersimpan otomatis di folder <code>logs\</code>.</p>
+            </div>
+            <div class="action-group">
+              <button id="btnClearLogs" class="btn btn-secondary btn-sm">Bersihkan Layar</button>
+              <button id="btnOpenLogsDir2" class="btn btn-ghost btn-sm">Buka Folder Logs</button>
+            </div>
+          </div>
+          <div id="logTerminal" class="log-terminal"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- REUSABLE MODAL BACKDROP -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modalTitle">Dialog</h3>
+        <button id="modalClose" class="icon-btn">&times;</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFoot" class="modal-foot"></div>
+    </div>
+  </div>
+
+  <datalist id="ipPresetList">
+    <option value="LocalSubnet"></option>
+    <option value="Any"></option>
+    <option value="127.0.0.1"></option>
+    <option value="192.168.1.0/24"></option>
+  </datalist>
+
+  <script src="/app.js"></script>
+</body>
+</html>
