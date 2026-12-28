@@ -1,15 +1,15 @@
 {
-  "version": "3.0.2",
+  "version": "3.0.3",
   "released_at": "2026-12-28",
   "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
   "download_url": "https://github.com/dorisjuarsa/windows-security-toolkit/releases",
   "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
   "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
   "exe_url": "https://github.com/dorisjuarsa/windows-security-toolkit/raw/main/dist/WindowsSecurityToolkit.exe",
-  "exe_sha256": "9ca9e8e39c0971612a6ccf0c93d8f3fb82daec6480abd9584cb98be3640bdeca",
+  "exe_sha256": "eb28ab7aa53d146cc2b1cb6f44e6369eae76e07aeecca8cbe8deab641dba9bfc",
   "highlights": [
-    "Perbaikan di v3.0.2: Menghilangkan output mentah '#< CLIXML' di Log Eksekusi Web Dashboard ($ProgressPreference='SilentlyContinue' + -OutputFormat Text) agar log real-time 100% bersih & mudah dibaca",
-    "Perbaikan di v3.0.2: Menangani halus peringatan PermissionDenied pada Registry Feeds sisi user (Win 10 22H2/Win 11 mengunci ACL key tersebut sementara HKLM Policy sudah mematikan News & Interests penuh)",
+    "Baru di v3.0.3: Screen Lock Overlay otomatis saat Dashboard memindai kondisi nyata PC (startup, refresh browser, Scan Live, & Auto Live Scan Optimasi) agar pengguna tidak salah klik sebelum seluruh data aktual siap",
+    "Perbaikan di v3.0.2–v3.0.3: Menghilangkan output mentah '#< CLIXML' di Log Eksekusi Web Dashboard & warning palsu ACL Registry Feeds pada Windows 10 22H2 / Windows 11",
     "Dari v3.0.1: Opsi #8 Anti-Sleep & USB Selalu Aktif + pilihan waktu Matikan Monitor (5/10/15/30 menit)"
   ]
 }

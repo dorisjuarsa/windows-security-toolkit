@@ -4,6 +4,13 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [3.0.3] — 2026-12-28
+### Safety Screen Lock saat Memindai & Log Bersih
+- **Screen Lock Overlay Otomatis saat Live Scan:** Menambahkan overlay kunci layar penuh (*blur + spinner*) setiap kali Dashboard sedang memuat awal (`init`), *refresh* halaman, klik `Scan Live`, klik `Baca dari PC (Live)`, atau saat *Auto Live Scan* Tab `Optimasi & Utility` berjalan — mencegah teknisi menekan tombol sebelum seluruh status aktual PC selesai dibaca.
+- **Mencakup Perbaikan `v3.0.2`:** Log Eksekusi bebas `#< CLIXML` dan bebas warning palsu ACL key `Feeds` di Windows 10 22H2 / Win 11.
+
+---
+
 ## [3.0.2] — 2026-12-28
 ### Log Eksekusi Bersih (Bebas CLIXML & False Warning Feeds)
 - **Log Real-Time Bebas `#< CLIXML`:** Menambahkan `$ProgressPreference = 'SilentlyContinue'`, flag `-OutputFormat Text`, serta filter baris CLIXML pada `internal/engine/runner.go` agar terminal Log Eksekusi di Web Dashboard selalu bersih dan mudah dibaca.

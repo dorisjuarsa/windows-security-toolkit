@@ -59,6 +59,18 @@
     });
   }
 
+  function setScanLock(on, title = "Memindai Kondisi Nyata PC...", sub = "Menyelaraskan status keamanan, daftar user, firewall, dan optimasi. Mohon tunggu hingga selesai.") {
+    const ov = $("scanOverlay");
+    if (!ov) return;
+    if (on) {
+      $("scanOverlayTitle").textContent = title;
+      $("scanOverlaySub").textContent = sub;
+      ov.classList.remove("hidden");
+    } else {
+      ov.classList.add("hidden");
+    }
+  }
+
   // ---- NAVIGATION ----
   function switchTab(tabName) {
     document.querySelectorAll(".nav-item").forEach((b) => {
@@ -627,7 +639,7 @@
   });
 
   $("btnPullChromeLive").addEventListener("click", async () => {
-    await refreshLiveState();
+    await refreshLiveState(true, "Membaca Kebijakan Browser Aktif dari PC...");
     showToast("Daftar Allowlist browser berhasil disinkronkan dari kondisi PC.", "ok");
   });
 
@@ -939,10 +951,13 @@
   }
 
   async function refreshUtilityLive() {
+    setScanLock(true, "Auto Live Scan Optimasi & Utility...", "Memeriksa status animasi, Taskbar, Printer SNMP/BiDi, dan pengaturan daya (Sleep/Monitor)...");
     try {
       const r = await api("/api/utility-state");
       renderUtilityState(r.data);
-    } catch {}
+    } catch {} finally {
+      setScanLock(false);
+    }
   }
 
   $("btnUtilCheckAll").addEventListener("click", () => {
@@ -1189,21 +1204,23 @@
     } catch {}
   }
 
-  async function refreshLiveState() {
+  async function refreshLiveState(showLock = false, lockTitle = "Memindai Kondisi Nyata PC...") {
+    if (showLock) setScanLock(true, lockTitle);
     try {
       const r = await api("/api/live-state");
       renderLiveState(r.data);
     } catch (e) {
       showToast("Gagal memindai kondisi PC: " + e.message, "err");
+    } finally {
+      if (showLock) setScanLock(false);
     }
   }
 
   $("btnGlobalScan").addEventListener("click", async () => {
-    showToast("Memindai kondisi nyata PC...", "info");
-    await refreshLiveState();
+    await refreshLiveState(true, "Memindai Kondisi Nyata PC (Live Scan)...");
     showToast("Live Scan PC selesai!", "ok");
   });
-  $("btnRefreshUsers").addEventListener("click", refreshLiveState);
+  $("btnRefreshUsers").addEventListener("click", () => refreshLiveState(true, "Memperbarui Daftar User Lokal..."));
   $("btnReloadTemplate").addEventListener("click", async () => {
     const r = await api("/api/config/reload", { method: "POST" });
     state.hasLocalConfig = !!r.has_local_config;
@@ -1254,21 +1271,23 @@
 
   // ---- BOOTSTRAP ON LOAD ----
   async function init() {
+    setScanLock(true, "Memuat Dashboard & Memindai PC...", "Membaca konfigurasi lokal dan kondisi keamanan aktual Windows. Mohon tunggu sebentar...");
     startLogStream();
     try {
       const boot = await api("/api/bootstrap");
-      state.version = boot.version || "3.0.0";
+      state.version = boot.version || "3.0.3";
       state.hasLocalConfig = !!boot.has_local_config;
       $("hdrVersion").textContent = "v" + state.version;
       loadConfigIntoUI(boot.config || {});
       renderVersionBadge(boot.version_status);
       (boot.logs || []).forEach(appendLog);
       if (boot.busy) setBusy(true, boot.busy_label);
+      await refreshLiveState(false);
     } catch (e) {
       showToast("Gagal bootstrap: " + e.message, "err");
+    } finally {
+      setScanLock(false);
     }
-
-    await refreshLiveState();
 
     // Refresh version badge shortly after async 3s check finishes
     setTimeout(async () => {

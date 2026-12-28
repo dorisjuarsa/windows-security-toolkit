@@ -372,3 +372,48 @@ textarea { width: 100%; font-family: Consolas, monospace; font-size: 12px; resiz
 }
 .toast.ok { background: #14532d; }
 .toast.err { background: #7f1d1d; }
+
+/* FULL-SCREEN SCAN LOCK OVERLAY */
+.scan-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.scan-box {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 24px 28px;
+  max-width: 420px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.spinner-lg {
+  width: 34px;
+  height: 34px;
+  border: 3.5px solid #ccfbf1;
+  border-top-color: #0f766e;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+.scan-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.scan-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
