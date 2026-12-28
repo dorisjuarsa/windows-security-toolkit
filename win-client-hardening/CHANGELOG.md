@@ -4,6 +4,13 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [3.0.2] — 2026-12-28
+### Log Eksekusi Bersih (Bebas CLIXML & False Warning Feeds)
+- **Log Real-Time Bebas `#< CLIXML`:** Menambahkan `$ProgressPreference = 'SilentlyContinue'`, flag `-OutputFormat Text`, serta filter baris CLIXML pada `internal/engine/runner.go` agar terminal Log Eksekusi di Web Dashboard selalu bersih dan mudah dibaca.
+- **Pembersihan Peringatan Palsu `Feeds` Win 10/11:** Menambahkan `-ErrorAction SilentlyContinue` pada penulisan key user `Feeds` di `utility_tweak.ps1` (Windows 10 22H2 / Win 11 mengunci ACL key tersebut, sementara HKLM Policy sudah menonaktifkan News & Interests secara menyeluruh).
+
+---
+
 ## [3.0.1] — 2026-12-28
 ### Pengaturan Daya Anti-Sleep & Matikan Monitor (`Tab Optimasi & Utility`)
 - **Opsi #8 — Anti-Sleep & USB Selalu Aktif (`powercfg`):** Memisahkan pengaturan **Sleep** dan **Layar** khusus untuk PC kantor, PC Print Server TCP (`9100`/`9191`), dan PC Alat Lab / Middleware:

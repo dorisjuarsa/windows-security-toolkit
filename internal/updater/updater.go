@@ -17,7 +17,7 @@ import (
 
 const (
 	// CurrentVersion is the running toolkit version.
-	CurrentVersion = "3.0.1"
+	CurrentVersion = "3.0.2"
 	// DefaultManifestURL points to the public GitHub version.json manifest.
 	DefaultManifestURL = "https://raw.githubusercontent.com/dorisjuarsa/windows-security-toolkit/main/win-client-hardening/version.json"
 	// DefaultExeURL points to the portable WindowsSecurityToolkit.exe artifact.

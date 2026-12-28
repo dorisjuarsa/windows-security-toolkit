@@ -1,14 +1,15 @@
 {
-  "version": "3.0.1",
+  "version": "3.0.2",
   "released_at": "2026-12-28",
   "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
   "download_url": "https://github.com/dorisjuarsa/windows-security-toolkit/releases",
   "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
   "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
   "exe_url": "https://github.com/dorisjuarsa/windows-security-toolkit/raw/main/dist/WindowsSecurityToolkit.exe",
-  "exe_sha256": "4e52816f2fc4bb0fe49f1bfb3a98c3e459800c211a8e406e34f1d39523b0f516",
+  "exe_sha256": "9ca9e8e39c0971612a6ccf0c93d8f3fb82daec6480abd9584cb98be3640bdeca",
   "highlights": [
-    "Baru di v3.0.1: Opsi #8 di Tab Optimasi & Utility — Anti-Sleep & USB Selalu Aktif (set Sleep & Hibernate = Never + matikan USB Selective Suspend agar Print Server TCP, Middleware Lab, & AnyDesk tidak pernah mati, sambil tetap bisa mengatur waktu Matikan Monitor 5 / 10 / 15 / 30 menit atau Selalu Nyala)",
-    "Dari v3.0.0: Hybrid Go + Embedded Web Dashboard modern + Embedded PowerShell 5.1 Engine dalam 1 file WindowsSecurityToolkit.exe + Setup.exe + Auto-Update 1-Klik SHA-256 + default Whitelist UniversalPrinterServer.exe"
+    "Perbaikan di v3.0.2: Menghilangkan output mentah '#< CLIXML' di Log Eksekusi Web Dashboard ($ProgressPreference='SilentlyContinue' + -OutputFormat Text) agar log real-time 100% bersih & mudah dibaca",
+    "Perbaikan di v3.0.2: Menangani halus peringatan PermissionDenied pada Registry Feeds sisi user (Win 10 22H2/Win 11 mengunci ACL key tersebut sementara HKLM Policy sudah mematikan News & Interests penuh)",
+    "Dari v3.0.1: Opsi #8 Anti-Sleep & USB Selalu Aktif + pilihan waktu Matikan Monitor (5/10/15/30 menit)"
   ]
 }

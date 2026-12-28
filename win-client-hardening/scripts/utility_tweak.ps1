@@ -208,14 +208,14 @@ function Set-UtilityTweaksOnHive {
         Set-ItemProperty -Path $srchPath -Name "SearchboxTaskbarMode" -Value 2 -Type DWord -Force
     }
 
-    # 3. News & Interests / Widgets (sisi user)
+    # 3. News & Interests / Widgets (sisi user - best effort karena Win 10/11 mengunci ACL key Feeds; HKLM Policy sudah mematikan penuh)
     $feedsPath = Join-Path $HiveRoot "Software\Microsoft\Windows\CurrentVersion\Feeds"
-    if (-not (Test-Path $feedsPath)) { New-Item -Path $feedsPath -Force | Out-Null }
+    if (-not (Test-Path $feedsPath)) { New-Item -Path $feedsPath -Force -ErrorAction SilentlyContinue | Out-Null }
     if ($DisableNewsWidgets) {
-        Set-ItemProperty -Path $feedsPath -Name "ShellFeedsTaskbarViewMode" -Value 2 -Type DWord -Force
-        Set-ItemProperty -Path $feedsPath -Name "IsFeedsAvailable"          -Value 0 -Type DWord -Force
+        Set-ItemProperty -Path $feedsPath -Name "ShellFeedsTaskbarViewMode" -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path $feedsPath -Name "IsFeedsAvailable"          -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
     } else {
-        Set-ItemProperty -Path $feedsPath -Name "ShellFeedsTaskbarViewMode" -Value 0 -Type DWord -Force
+        Set-ItemProperty -Path $feedsPath -Name "ShellFeedsTaskbarViewMode" -Value 0 -Type DWord -Force -ErrorAction SilentlyContinue
         Remove-ItemProperty -Path $feedsPath -Name "IsFeedsAvailable" -ErrorAction SilentlyContinue
     }
 

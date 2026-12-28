@@ -235,6 +235,7 @@ func (r *Runner) psPreamble(loadAll bool) string {
 
 	var b strings.Builder
 	b.WriteString("$ErrorActionPreference = 'Continue'\n")
+	b.WriteString("$ProgressPreference = 'SilentlyContinue'\n")
 	b.WriteString("[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n")
 	b.WriteString("$OutputEncoding = [System.Text.Encoding]::UTF8\n")
 	b.WriteString(fmt.Sprintf("$WchScriptsDir = '%s'\n", escScripts))
@@ -282,6 +283,7 @@ func (r *Runner) execPowerShellJSON(ctx context.Context, body string, extraEnv [
 	cmd := exec.CommandContext(ctx, "powershell.exe",
 		"-NoProfile",
 		"-NonInteractive",
+		"-OutputFormat", "Text",
 		"-ExecutionPolicy", "Bypass",
 		"-EncodedCommand", encoded,
 	)
@@ -330,6 +332,7 @@ func (r *Runner) execPowerShellStream(ctx context.Context, body string, extraEnv
 	cmd := exec.CommandContext(ctx, "powershell.exe",
 		"-NoProfile",
 		"-NonInteractive",
+		"-OutputFormat", "Text",
 		"-ExecutionPolicy", "Bypass",
 		"-EncodedCommand", encoded,
 	)
@@ -396,10 +399,11 @@ func (r *Runner) execPowerShellStream(ctx context.Context, body string, extraEnv
 		scanner.Buffer(make([]byte, 0, 16*1024), 512*1024)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
-			if line != "" {
-				stderrLines = append(stderrLines, line)
-				r.RecordLog("WARN", line)
+			if line == "" || line == "#< CLIXML" || strings.HasPrefix(line, "<Objs ") {
+				continue
 			}
+			stderrLines = append(stderrLines, line)
+			r.RecordLog("WARN", line)
 		}
 	}()
 
