@@ -4,6 +4,15 @@ Semua perubahan penting pada setiap rilis resmi toolkit dicatat di sini agar tim
 
 ---
 
+## [3.0.1] — 2026-12-28
+### Pengaturan Daya Anti-Sleep & Matikan Monitor (`Tab Optimasi & Utility`)
+- **Opsi #8 — Anti-Sleep & USB Selalu Aktif (`powercfg`):** Memisahkan pengaturan **Sleep** dan **Layar** khusus untuk PC kantor, PC Print Server TCP (`9100`/`9191`), dan PC Alat Lab / Middleware:
+  - Menyetel **Sleep AC = Never (`0`)**, **Hibernate AC = Never (`0`)**, dan mematikan **USB Selective Suspend** agar layanan TCP, printer USB, dan AnyDesk tidak pernah terputus saat PC idle.
+  - Menyediakan dropdown pilihan waktu **Matikan Monitor (*Turn off display*)**: `5 Menit`, `10 Menit` *(default)*, `15 Menit`, `30 Menit`, atau `Layar Selalu Nyala` — tetap hemat listrik & aman bersama Auto Screen Lock tanpa mematikan proses jaringan.
+  - Mendukung penuh **Auto Live Scan** saat Tab `Optimasi & Utility` dibuka (membaca status aktual `powercfg /query SCHEME_CURRENT` via GUID lintas bahasa Windows).
+
+---
+
 ## [3.0.0] — 2026-12-28
 ### Arsitektur Hybrid Go (Golang) + Embedded Web Dashboard + Embedded PS1 Engine
 - **Single Binary `WindowsSecurityToolkit.exe` (Pure Go `CGO_ENABLED=0`):** Mengganti antarmuka WinForms dengan Dashboard Web modern (`//go:embed`) yang ringan (~8 MB), responsif, bebas jendela CMD hitam (`-H=windowsgui`), dilengkapi **auto-elevate UAC** (`ShellExecuteW runas`) dan **Mini System Tray On-Demand** (tanpa auto-start).

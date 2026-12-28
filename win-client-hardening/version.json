@@ -1,15 +1,14 @@
 {
-  "version": "3.0.0",
+  "version": "3.0.1",
   "released_at": "2026-12-28",
   "repo_url": "https://github.com/dorisjuarsa/windows-security-toolkit",
   "download_url": "https://github.com/dorisjuarsa/windows-security-toolkit/releases",
   "download_zip_url": "https://github.com/dorisjuarsa/windows-security-toolkit/archive/refs/heads/main.zip",
   "changelog_url": "https://github.com/dorisjuarsa/windows-security-toolkit/blob/main/win-client-hardening/CHANGELOG.md",
   "exe_url": "https://github.com/dorisjuarsa/windows-security-toolkit/raw/main/dist/WindowsSecurityToolkit.exe",
-  "exe_sha256": "f320cf11c922365c5233a3fc8c3a3ba4b8ea9140e089f07fd6fe8d0e681c6ca9",
+  "exe_sha256": "4e52816f2fc4bb0fe49f1bfb3a98c3e459800c211a8e406e34f1d39523b0f516",
   "highlights": [
-    "Baru di v3.0.0: Arsitektur Hybrid Go (Golang) + Embedded Web Dashboard modern + Embedded PowerShell 5.1 Security Engine dalam 1 file WindowsSecurityToolkit.exe (~8 MB, Pure Go CGO_ENABLED=0, tanpa jendela CMD hitam, auto-elevate UAC)!",
-    "Baru di v3.0.0: Hybrid Online/Offline Installer (WindowsSecurityToolkit-Setup.exe) ke C:\\WindowsSecurityToolkit\\ + Auto-Update 1-Klik terverifikasi SHA-256 yang sekaligus memperbarui binary & seluruh engine .ps1 secara atomik tanpa menimpa config.local.json, logs\\, & backups\\",
-    "Baru di v3.0.0: Dashboard lokal dikunci ketat ke 127.0.0.1 + token sesi acak (HttpOnly/SameSite=Strict), Live Log Streaming real-time (SSE), auto-save lintas tab sebelum Terapkan Perubahan, native Browse .exe Win32, serta Mini System Tray On-Demand"
+    "Baru di v3.0.1: Opsi #8 di Tab Optimasi & Utility — Anti-Sleep & USB Selalu Aktif (set Sleep & Hibernate = Never + matikan USB Selective Suspend agar Print Server TCP, Middleware Lab, & AnyDesk tidak pernah mati, sambil tetap bisa mengatur waktu Matikan Monitor 5 / 10 / 15 / 30 menit atau Selalu Nyala)",
+    "Dari v3.0.0: Hybrid Go + Embedded Web Dashboard modern + Embedded PowerShell 5.1 Engine dalam 1 file WindowsSecurityToolkit.exe + Setup.exe + Auto-Update 1-Klik SHA-256 + default Whitelist UniversalPrinterServer.exe"
   ]
 }

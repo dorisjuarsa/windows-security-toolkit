@@ -394,6 +394,21 @@
             <label class="mod-row"><input type="checkbox" id="uTips" /><div class="mod-text"><strong>5. Matikan Tips, Saran Aplikasi &amp; Iklan Windows</strong><span>Menghilangkan saran iklan pada Start Menu, Settings &amp; pop-up Windows.</span></div><span id="uTagTips" class="badge badge-neutral">...</span></label>
             <label class="mod-row"><input type="checkbox" id="uGame" /><div class="mod-text"><strong>6. Matikan Xbox Game Bar &amp; Game DVR</strong><span>Menonaktifkan perekam layar game bawaan yang memakan resource.</span></div><span id="uTagGame" class="badge badge-neutral">...</span></label>
             <label class="mod-row"><input type="checkbox" id="uPrinter" /><div class="mod-text"><strong>7. Optimasi Printer Jaringan (Anti Macet Port 9100)</strong><span>Matikan otomatis <code>SNMP Status Enabled</code> pada TCP/IP Printer Port &amp; <code>Enable Bidirectional Support</code> + restart Spooler.</span></div><span id="uTagPrinter" class="badge badge-neutral">...</span></label>
+            <div class="mod-row">
+              <input type="checkbox" id="uNeverSleep" />
+              <div class="mod-text">
+                <strong>8. Anti-Sleep &amp; USB Selalu Aktif (Jaga TCP / Print Server / Alat Lab Tetap Hidup)</strong>
+                <span>Set <strong>Sleep &amp; Hibernate = Never</strong> + matikan <strong>USB Selective Suspend</strong> agar Print Server TCP, Middleware Lab &amp; AnyDesk tidak pernah mati. Layar tetap bisa padam hemat listrik:</span>
+              </div>
+              <select id="selDisplayTimeout" class="select-sm" title="Waktu matikan monitor (Turn off display)">
+                <option value="5">Matikan Layar: 5 Menit</option>
+                <option value="10" selected>Matikan Layar: 10 Menit</option>
+                <option value="15">Matikan Layar: 15 Menit</option>
+                <option value="30">Matikan Layar: 30 Menit</option>
+                <option value="0">Layar Selalu Nyala</option>
+              </select>
+              <span id="uTagPower" class="badge badge-neutral">...</span>
+            </div>
           </div>
 
           <div class="action-bar">

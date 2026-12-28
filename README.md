@@ -1,4 +1,4 @@
-# Windows Security Toolkit (`v3.0.0`)
+# Windows Security Toolkit (`v3.0.1`)
 
 **Repository:** `https://github.com/dorisjuarsa/windows-security-toolkit`  
 Aplikasi *baseline security hardening* & optimasi performa **Windows 10/11 (Pro & Home)** berbasis arsitektur **Hybrid Go (Golang) + Embedded Web Dashboard + Embedded PowerShell 5.1 Security Engine** — khusus untuk komputer *client* kantor, PC alat lab, dan PC Web LIS (otomatis menolak Windows Server).
@@ -22,7 +22,7 @@ Aplikasi *baseline security hardening* & optimasi performa **Windows 10/11 (Pro 
 3. **USB & Browser:** Kontrol USB Storage (`Disable`/`ReadOnly`/`Enable`) + blokir MTP/HP; Chrome & Edge **Strict Whitelist-Only khusus Role `Operator`** (mendukung `file://*`, `blob:*`, `data:*`, `about:blank`, `chrome://print`, `edge://print` untuk Web LIS & PDF lokal).
 4. **Firewall & SSH:** 8 preset siap centang (`Both`/`Inbound`/`Outbound`) dengan tabel IP 1 kolom tanpa koma, serta OpenSSH Server khusus Role `Service`.
 5. **Whitelist App:** Kelola aplikasi kerja (termasuk Drive `D:\` seperti Mindray Hematologi / `UniversalPrinterServer.exe`) dengan dialog native Win32 **`Browse .exe`**.
-6. **Optimasi & Utility (Auto Live Scan):** 7 optimasi hemat RAM + **Optimasi Printer Jaringan** (matikan `SNMP Status Enabled` & `Enable Bidirectional Support` + restart Spooler).
+6. **Optimasi & Utility (Auto Live Scan):** 8 optimasi hemat RAM, **Optimasi Printer Jaringan** (matikan `SNMP Status Enabled` & `Enable Bidirectional Support` + restart Spooler), serta **Anti-Sleep & USB Selalu Aktif** (`Sleep/Hibernate = Never` + `USB Selective Suspend = Off` + pilihan waktu **Matikan Monitor** `5/10/15/30` menit agar TCP Print Server & Middleware Lab tidak pernah mati).
 7. **Backup & Rollback:** Backup Fail-Safe ber-timestamp (`backups\`) dengan pemulihan 1 klik **Exact Restore Snapshot** dan opsi cadangan **Reset Total Default Windows**.
 8. **Log Eksekusi:** Terminal streaming SSE real-time + audit log permanen di `logs\`.
 

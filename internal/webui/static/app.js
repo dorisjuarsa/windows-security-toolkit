@@ -914,6 +914,15 @@
     $("uTips").checked = !!u.DisableTipsAds;
     $("uGame").checked = !!u.DisableGameBarDvr;
     $("uPrinter").checked = !!u.OptimizeNetworkPrinters;
+    $("uNeverSleep").checked = !!u.PreventSleep;
+
+    if (typeof u.DisplayTimeoutMinutes === "number") {
+      const sel = $("selDisplayTimeout");
+      const valStr = String(u.DisplayTimeoutMinutes);
+      if (Array.from(sel.options).some((o) => o.value === valStr)) {
+        sel.value = valStr;
+      }
+    }
 
     const setU = (id, on, customText) => setTag(id, customText || (on ? "Aktif di PC" : "Default Windows"), on ? "badge-ok" : "badge-neutral");
     setU("uTagAnim", !!u.DisableAnimations);
@@ -923,9 +932,10 @@
     setU("uTagTips", !!u.DisableTipsAds);
     setU("uTagGame", !!u.DisableGameBarDvr);
     setU("uTagPrinter", !!u.OptimizeNetworkPrinters, u.PrinterDetail || (u.OptimizeNetworkPrinters ? "Optimal" : "Default Windows"));
+    setU("uTagPower", !!u.PreventSleep, u.PowerDetail || (u.PreventSleep ? "Never Sleep" : "Default Windows"));
 
     const now = new Date().toLocaleTimeString("id-ID", { hour12: false });
-    $("lblUtilBanner").textContent = `Auto Live Scan (${now}): ${u.ActiveCount || 0} / ${u.TotalCount || 7} optimasi sedang aktif pada PC ini.`;
+    $("lblUtilBanner").textContent = `Auto Live Scan (${now}): ${u.ActiveCount || 0} / ${u.TotalCount || 8} optimasi sedang aktif pada PC ini.`;
   }
 
   async function refreshUtilityLive() {
@@ -936,10 +946,10 @@
   }
 
   $("btnUtilCheckAll").addEventListener("click", () => {
-    ["uAnim", "uSearch", "uNews", "uBing", "uTips", "uGame", "uPrinter"].forEach((id) => ($(id).checked = true));
+    ["uAnim", "uSearch", "uNews", "uBing", "uTips", "uGame", "uPrinter", "uNeverSleep"].forEach((id) => ($(id).checked = true));
   });
   $("btnUtilUncheckAll").addEventListener("click", () => {
-    ["uAnim", "uSearch", "uNews", "uBing", "uTips", "uGame", "uPrinter"].forEach((id) => ($(id).checked = false));
+    ["uAnim", "uSearch", "uNews", "uBing", "uTips", "uGame", "uPrinter", "uNeverSleep"].forEach((id) => ($(id).checked = false));
   });
 
   $("btnApplyUtil").addEventListener("click", async () => {
@@ -954,6 +964,8 @@
           disable_tips_ads: $("uTips").checked,
           disable_game_bar_dvr: $("uGame").checked,
           optimize_network_printers: $("uPrinter").checked,
+          prevent_sleep: $("uNeverSleep").checked,
+          display_timeout_minutes: parseInt($("selDisplayTimeout").value, 10) || 0,
           restart_explorer: $("uRestartExp").checked,
           dry_run: $("chkDryRun").checked,
         }),

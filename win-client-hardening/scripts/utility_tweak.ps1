@@ -12,6 +12,7 @@
       5. Matikan Tips & Iklan Windows (Start/Settings/Lock Screen)
       6. Matikan Xbox Game Bar & Game DVR
       7. Optimasi Printer Jaringan (Matikan SNMP Status Enabled & Enable Bidirectional Support)
+      8. Mode Server Lokal / Anti-Sleep (Never Sleep & Hibernate, USB Suspend Off, atur waktu Matikan Monitor)
 #>
 
 function Write-UtilLog {
@@ -44,8 +45,25 @@ function Get-UtilityRegValue {
     return $Default
 }
 
+function Get-PowerCfgAcSeconds {
+    param(
+        [string]$SubGroupGuid,
+        [string]$SettingGuid,
+        [int]$DefaultSeconds = -1
+    )
+    try {
+        $lines = & powercfg.exe /query SCHEME_CURRENT $SubGroupGuid $SettingGuid 2>$null
+        foreach ($ln in $lines) {
+            if ($ln -match "AC" -and $ln -match "0x([0-9a-fA-F]+)") {
+                return [Convert]::ToInt32($Matches[1], 16)
+            }
+        }
+    } catch {}
+    return $DefaultSeconds
+}
+
 # ==============================================================================
-# SCAN KONDISI LIVE 6 OPTIMASI WINDOWS SAAT INI (2-ARAH)
+# SCAN KONDISI LIVE 8 OPTIMASI WINDOWS SAAT INI (2-ARAH)
 # ==============================================================================
 function Get-UtilityTweakLiveState {
     # 1. Animasi Jendela
@@ -111,8 +129,21 @@ function Get-UtilityTweakLiveState {
         }
     } catch {}
 
+    # 8. Pengaturan Daya / Anti-Sleep (Sleep AC = 0 / Never, sambil atur Matikan Monitor)
+    $sleepAcSec   = Get-PowerCfgAcSeconds -SubGroupGuid "238c9fa8-0aad-41ed-83f4-97be242c8f20" -SettingGuid "29f6c1db-86da-48c5-9f05-b07e883d827e" -DefaultSeconds 1800
+    $displayAcSec = Get-PowerCfgAcSeconds -SubGroupGuid "7516b95f-f776-4464-8c53-06167f40cc99" -SettingGuid "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e" -DefaultSeconds 600
+    $preventSleep = ($sleepAcSec -eq 0)
+    $displayMins  = if ($displayAcSec -ge 0) { [int][Math]::Round($displayAcSec / 60) } else { 10 }
+    $dispLbl      = if ($displayMins -eq 0) { "Layar Selalu Nyala" } else { "Layar $displayMins mnt" }
+    $powerDetail  = if ($preventSleep) {
+        "Never Sleep | $dispLbl"
+    } else {
+        $slpMin = if ($sleepAcSec -gt 0) { [int][Math]::Round($sleepAcSec / 60) } else { 30 }
+        "Sleep $slpMin mnt | $dispLbl"
+    }
+
     $activeCount = 0
-    foreach ($flag in @($animDisabled, $searchHidden, $newsDisabled, $bingDisabled, $tipsDisabled, $gameDisabled, $printerOptActive)) {
+    foreach ($flag in @($animDisabled, $searchHidden, $newsDisabled, $bingDisabled, $tipsDisabled, $gameDisabled, $printerOptActive, $preventSleep)) {
         if ($flag) { $activeCount++ }
     }
 
@@ -125,8 +156,11 @@ function Get-UtilityTweakLiveState {
         DisableGameBarDvr       = [bool]$gameDisabled
         OptimizeNetworkPrinters = [bool]$printerOptActive
         PrinterDetail           = $printerDetail
+        PreventSleep            = [bool]$preventSleep
+        DisplayTimeoutMinutes   = $displayMins
+        PowerDetail             = $powerDetail
         ActiveCount             = $activeCount
-        TotalCount              = 7
+        TotalCount              = 8
     }
 }
 
@@ -248,13 +282,17 @@ function Set-UtilityTweaks {
         [bool]$DisableTipsAds,
         [bool]$DisableGameBarDvr,
         [bool]$OptimizeNetworkPrinters = $false,
+        [bool]$PreventSleep = $false,
+        [int]$DisplayTimeoutMinutes = 10,
         [switch]$RestartExplorer,
         [switch]$DryRun,
         [scriptblock]$Callback = $null
     )
 
+    if ($DisplayTimeoutMinutes -lt 0) { $DisplayTimeoutMinutes = 10 }
+
     if ($DryRun) {
-        Write-UtilLog "[SIMULASI] AnimasiOff=$DisableAnimations | SembunyiSearch=$HideTaskbarSearch | NewsOff=$DisableNewsWidgets | BingOff=$DisableBingSearch | TipsIklanOff=$DisableTipsAds | GameBarOff=$DisableGameBarDvr | PrinterNoSnmpBidi=$OptimizeNetworkPrinters" "SIMULASI" $Callback
+        Write-UtilLog "[SIMULASI] AnimasiOff=$DisableAnimations | SembunyiSearch=$HideTaskbarSearch | NewsOff=$DisableNewsWidgets | BingOff=$DisableBingSearch | TipsIklanOff=$DisableTipsAds | GameBarOff=$DisableGameBarDvr | PrinterNoSnmpBidi=$OptimizeNetworkPrinters | NeverSleep=$PreventSleep (Layar=${DisplayTimeoutMinutes}m)" "SIMULASI" $Callback
         return $true
     }
 
@@ -422,6 +460,28 @@ function Set-UtilityTweaks {
             }
         } catch {
             Write-UtilLog "Peringatan saat memperbarui pengaturan Printer SNMP/Bidirectional: $($_.Exception.Message)" "WARN" $Callback
+        }
+
+        # E. Pengaturan Daya: Anti-Sleep / Hibernate + USB Selective Suspend Off + Waktu Matikan Monitor
+        try {
+            if ($PreventSleep) {
+                & powercfg.exe /change standby-timeout-ac 0 2>$null | Out-Null
+                & powercfg.exe /change hibernate-timeout-ac 0 2>$null | Out-Null
+                & powercfg.exe /change monitor-timeout-ac $DisplayTimeoutMinutes 2>$null | Out-Null
+                # Matikan USB Selective Suspend (AC) agar printer USB & kabel alat lab tidak terputus daya saat idle
+                & powercfg.exe /setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0 2>$null | Out-Null
+                & powercfg.exe /setactive SCHEME_CURRENT 2>$null | Out-Null
+                $monLbl = if ($DisplayTimeoutMinutes -eq 0) { "Never (selalu menyala)" } else { "$DisplayTimeoutMinutes menit" }
+                Write-UtilLog "Pengaturan Daya: Sleep=Never, Hibernate=Never, USB Selective Suspend=Off (Print Server TCP & Alat Lab tetap hidup 100%), Matikan Monitor=$monLbl." "OK" $Callback
+            } else {
+                & powercfg.exe /change standby-timeout-ac 30 2>$null | Out-Null
+                & powercfg.exe /change monitor-timeout-ac $DisplayTimeoutMinutes 2>$null | Out-Null
+                & powercfg.exe /setacvalueindex SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 1 2>$null | Out-Null
+                & powercfg.exe /setactive SCHEME_CURRENT 2>$null | Out-Null
+                Write-UtilLog "Pengaturan Daya dikembalikan ke default seimbang Windows (Sleep AC=30 menit, Matikan Monitor=$DisplayTimeoutMinutes menit)." "OK" $Callback
+            }
+        } catch {
+            Write-UtilLog "Peringatan saat memperbarui pengaturan daya (powercfg): $($_.Exception.Message)" "WARN" $Callback
         }
 
         if ($RestartExplorer) {

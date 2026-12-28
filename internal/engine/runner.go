@@ -667,7 +667,7 @@ Invoke-FirewallHardening -Config $cfg -DryRun:$isDry -Callback $WchStreamCb
 	return err
 }
 
-// UtilityTweaksRequest holds the 7 checkboxes for Tab Optimasi & Utility.
+// UtilityTweaksRequest holds the 8 options for Tab Optimasi & Utility.
 type UtilityTweaksRequest struct {
 	DisableAnimations       bool `json:"disable_animations"`
 	HideTaskbarSearch       bool `json:"hide_taskbar_search"`
@@ -676,11 +676,13 @@ type UtilityTweaksRequest struct {
 	DisableTipsAds          bool `json:"disable_tips_ads"`
 	DisableGameBarDvr       bool `json:"disable_game_bar_dvr"`
 	OptimizeNetworkPrinters bool `json:"optimize_network_printers"`
+	PreventSleep            bool `json:"prevent_sleep"`
+	DisplayTimeoutMinutes   int  `json:"display_timeout_minutes"`
 	RestartExplorer         bool `json:"restart_explorer"`
 	DryRun                  bool `json:"dry_run"`
 }
 
-// ApplyUtilityTweaks applies the 7 RAM & Network Printer optimizations.
+// ApplyUtilityTweaks applies the 8 RAM, Network Printer & Anti-Sleep optimizations.
 func (r *Runner) ApplyUtilityTweaks(ctx context.Context, req UtilityTweaksRequest) error {
 	done, err := r.tryBeginJob("Terapkan Optimasi & Utility")
 	if err != nil {
@@ -688,17 +690,22 @@ func (r *Runner) ApplyUtilityTweaks(ctx context.Context, req UtilityTweaksReques
 	}
 	defer done()
 
+	dispMin := req.DisplayTimeoutMinutes
+	if dispMin < 0 || dispMin > 240 {
+		dispMin = 10
+	}
+
 	script := fmt.Sprintf(`
 $isDry = $%t
 if (-not $isDry) {
     $snap = New-SystemBackupSnapshot -Reason "Sebelum Terapkan Optimasi & Utility" -Callback $WchStreamCb
     if (-not $snap.Success) { throw "FAIL-SAFE: Backup gagal dibuat." }
 }
-$ok = Set-UtilityTweaks -DisableAnimations:$%t -HideTaskbarSearch:$%t -DisableNewsWidgets:$%t -DisableBingSearch:$%t -DisableTipsAds:$%t -DisableGameBarDvr:$%t -OptimizeNetworkPrinters:$%t -RestartExplorer:$%t -DryRun:$isDry -Callback $WchStreamCb
+$ok = Set-UtilityTweaks -DisableAnimations:$%t -HideTaskbarSearch:$%t -DisableNewsWidgets:$%t -DisableBingSearch:$%t -DisableTipsAds:$%t -DisableGameBarDvr:$%t -OptimizeNetworkPrinters:$%t -PreventSleep:$%t -DisplayTimeoutMinutes %d -RestartExplorer:$%t -DryRun:$isDry -Callback $WchStreamCb
 if (-not $ok) { throw "Gagal menerapkan sebagian optimasi." }
 `, req.DryRun, req.DisableAnimations, req.HideTaskbarSearch, req.DisableNewsWidgets,
 		req.DisableBingSearch, req.DisableTipsAds, req.DisableGameBarDvr,
-		req.OptimizeNetworkPrinters, req.RestartExplorer)
+		req.OptimizeNetworkPrinters, req.PreventSleep, dispMin, req.RestartExplorer)
 
 	_, err = r.execPowerShellStream(ctx, script, nil)
 	return err
